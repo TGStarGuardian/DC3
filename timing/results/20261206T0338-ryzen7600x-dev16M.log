@@ -1,0 +1,121 @@
+debconf: delaying package configuration, since apt-utils is not installed
+MACHINE {"cpu": "AMD Ryzen 5 7600X 6-Core Processor", "logical_cpus": 12, "kernel": "6.8.0-138-generic", "governor": "powersave", "gcc": "13.3.0", "commit": "a1f58c25be10be574d5d5c3e545b3aff990856ee"}
+PROGRAM dcv0 = problem/src/sa.c
+PROGRAM dcv1 = timing/programs/p00029.c
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.204062, "median_s": 0.205140, "file": "dna.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.584635, "median_s": 0.587926, "file": "dna.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.308058, "median_s": 2.325462, "file": "dna.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.858960, "median_s": 5.900011, "file": "dna.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.344745, "median_s": 2.357721, "file": "dna.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.214352, "median_s": 0.215312, "file": "english.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.430780, "median_s": 0.432119, "file": "english.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.563747, "median_s": 2.576603, "file": "english.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.508905, "median_s": 5.570068, "file": "english.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.715016, "median_s": 2.718432, "file": "english.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.183134, "median_s": 0.183458, "file": "fibonacci.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.682384, "median_s": 0.687119, "file": "fibonacci.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 1.535250, "median_s": 1.539709, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.168956, "median_s": 5.320378, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 1.625065, "median_s": 1.626122, "file": "fibonacci.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.253041, "median_s": 0.253435, "file": "proteins.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.680337, "median_s": 0.685556, "file": "proteins.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.377553, "median_s": 2.395318, "file": "proteins.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.731489, "median_s": 5.793105, "file": "proteins.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.438333, "median_s": 2.444119, "file": "proteins.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.175821, "median_s": 0.176311, "file": "rand256.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.398535, "median_s": 0.399703, "file": "rand256.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.142232, "median_s": 2.159295, "file": "rand256.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.194240, "median_s": 5.235974, "file": "rand256.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.210094, "median_s": 2.211643, "file": "rand256.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.213363, "median_s": 0.213702, "file": "rand4.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.635363, "median_s": 0.637929, "file": "rand4.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.036336, "median_s": 2.040418, "file": "rand4.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.605204, "median_s": 5.643028, "file": "rand4.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.025314, "median_s": 2.035014, "file": "rand4.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.197109, "median_s": 0.199557, "file": "repetitive.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.426585, "median_s": 0.429544, "file": "repetitive.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.616841, "median_s": 2.622443, "file": "repetitive.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 6.051597, "median_s": 6.139737, "file": "repetitive.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.644041, "median_s": 2.653706, "file": "repetitive.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.195010, "median_s": 0.195347, "file": "sources.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.364773, "median_s": 0.366168, "file": "sources.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.448407, "median_s": 2.474763, "file": "sources.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 5.217573, "median_s": 5.271069, "file": "sources.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.608181, "median_s": 2.616304, "file": "sources.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.074885, "median_s": 0.075906, "file": "unary.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.018604, "median_s": 0.018621, "file": "unary.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 0.482209, "median_s": 0.484683, "file": "unary.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 1.706573, "median_s": 1.714896, "file": "unary.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 0.617645, "median_s": 0.625861, "file": "unary.16M"}
+BENCH-DONE
+BENCH-EXIT
+MACHINE {"cpu": "AMD Ryzen 5 7600X 6-Core Processor", "logical_cpus": 12, "kernel": "6.8.0-138-generic", "governor": "powersave", "gcc": "13.3.0", "commit": "9a7435c44180e728d9edf1c28fa282beee549dfa"}
+PROGRAM dcv0 = problem/src/sa.c
+PROGRAM dcv1 = timing/programs/p00029.c
+PROGRAM dcv2 = timing/programs/p00041.c
+PROGRAM dcv3 = timing/programs/r2_p00008.c
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.201314, "median_s": 0.202915, "file": "dna.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.589168, "median_s": 0.589340, "file": "dna.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.301743, "median_s": 2.322047, "file": "dna.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.218651, "median_s": 2.227757, "file": "dna.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.357384, "median_s": 2.364412, "file": "dna.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.231112, "median_s": 2.243933, "file": "dna.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.844337, "median_s": 1.864187, "file": "dna.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.213412, "median_s": 0.213705, "file": "english.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.431888, "median_s": 0.437541, "file": "english.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.557788, "median_s": 2.577950, "file": "english.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.481022, "median_s": 2.504088, "file": "english.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.711683, "median_s": 2.717519, "file": "english.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.483556, "median_s": 2.497292, "file": "english.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.943608, "median_s": 1.952321, "file": "english.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.184237, "median_s": 0.185274, "file": "fibonacci.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.673528, "median_s": 0.675099, "file": "fibonacci.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 1.530080, "median_s": 1.543749, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 1.594281, "median_s": 1.616391, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 1.611987, "median_s": 1.634193, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 1.603524, "median_s": 1.615390, "file": "fibonacci.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.509739, "median_s": 1.528308, "file": "fibonacci.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.252536, "median_s": 0.253181, "file": "proteins.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.678906, "median_s": 0.681557, "file": "proteins.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.407529, "median_s": 2.423862, "file": "proteins.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.283757, "median_s": 2.295468, "file": "proteins.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.433990, "median_s": 2.440276, "file": "proteins.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.282615, "median_s": 2.285152, "file": "proteins.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.727840, "median_s": 1.740151, "file": "proteins.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.175645, "median_s": 0.175806, "file": "rand256.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.396356, "median_s": 0.400938, "file": "rand256.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.128140, "median_s": 2.139104, "file": "rand256.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.017054, "median_s": 2.027513, "file": "rand256.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.179169, "median_s": 2.184634, "file": "rand256.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.024995, "median_s": 2.036459, "file": "rand256.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.456902, "median_s": 1.458837, "file": "rand256.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.211811, "median_s": 0.212018, "file": "rand4.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.636648, "median_s": 0.638104, "file": "rand4.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.001249, "median_s": 2.001831, "file": "rand4.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 1.929578, "median_s": 1.939845, "file": "rand4.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 1.989353, "median_s": 2.002342, "file": "rand4.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 1.941517, "median_s": 1.948740, "file": "rand4.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.717561, "median_s": 1.724361, "file": "rand4.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.195257, "median_s": 0.196657, "file": "repetitive.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.426763, "median_s": 0.432133, "file": "repetitive.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.582536, "median_s": 2.604017, "file": "repetitive.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.488812, "median_s": 2.502316, "file": "repetitive.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.647926, "median_s": 2.653127, "file": "repetitive.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.486642, "median_s": 2.491181, "file": "repetitive.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 2.133754, "median_s": 2.145929, "file": "repetitive.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.194298, "median_s": 0.194567, "file": "sources.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.366311, "median_s": 0.366912, "file": "sources.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 2.445019, "median_s": 2.457615, "file": "sources.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 2.394416, "median_s": 2.399312, "file": "sources.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 2.588405, "median_s": 2.611917, "file": "sources.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 2.377057, "median_s": 2.397430, "file": "sources.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 1.956106, "median_s": 1.965210, "file": "sources.16M"}
+RESULT {"algo": "libsais", "n": 16777216, "reps": 5, "min_s": 0.075484, "median_s": 0.076674, "file": "unary.16M"}
+RESULT {"algo": "divsufsort", "n": 16777216, "reps": 5, "min_s": 0.020265, "median_s": 0.023255, "file": "unary.16M"}
+RESULT {"algo": "ks_dc3", "n": 16777216, "reps": 5, "min_s": 0.470998, "median_s": 0.473037, "file": "unary.16M"}
+RESULT {"algo": "dcv0", "n": 16777216, "reps": 5, "min_s": 0.523609, "median_s": 0.535377, "file": "unary.16M"}
+RESULT {"algo": "dcv1", "n": 16777216, "reps": 5, "min_s": 0.605719, "median_s": 0.614701, "file": "unary.16M"}
+RESULT {"algo": "dcv2", "n": 16777216, "reps": 5, "min_s": 0.515015, "median_s": 0.520284, "file": "unary.16M"}
+RESULT {"algo": "dcv3", "n": 16777216, "reps": 5, "min_s": 0.497987, "median_s": 0.514370, "file": "unary.16M"}
+BENCH-DONE
+BENCH-EXIT

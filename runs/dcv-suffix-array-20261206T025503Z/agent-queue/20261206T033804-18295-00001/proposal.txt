@@ -1,0 +1,163 @@
+Merge locality via key cursors (DC3 merge only). Both merge lists, class 0 (sorted by (T[i], rank(i+1))) and the sample in rank order, are in suffix order, so their keys (first character, and the pair (T[x], T[x+1])) are non-decreasing along each list. One sequential sweep over T (run-length coalesced in registers) counts, per key, the class-0 positions and the sample positions < n in one interleaved count array; two cursors over these counts then give every head's key for free, replacing the scattered loads of T[i], T[j] (and with pair keys also T[i+1], T[j+1]) per head, which nearly always missed the 64 KiB cache. A pair difference decides the comparison because rank(i+1) vs rank(j+1) (and rank(i+2) vs rank(j+2)) orders by T[i+1] vs T[j+1] first; on a key tie only the rank comparison remains. Pair keys are used when K+1 <= 32 or (K+1 <= 257 and (K+1)^2 <= n/8, at most 1 B/char extra memory); single-character keys when K+1 <= 2048; otherwise the old lazy-load merge. Measured on the 1M files (quick.sh): geo-mean cost/char 140.94 -> 136.36 (ops 67.74 -> 69.53, misses 11.50 -> 10.55); e.g. dna 147.40 -> 140.17, fibonacci 154.05 -> 142.88, rand4 125.43 -> 118.20, english 180.39 -> 176.27, unary 92.81 -> 91.09, rand256 106.60 -> 107.41. Claimed bound of merge (only kernel changed), with n0, n1, n2 = class sizes of residues 0, 1, 2 and K1 = K+1: pair-key branch 7 + 4 K1^2 + 5n + 2 n0 + n1 + n2 (2 K1^2 zero stores + <= 2 K1^2 cursor loads; sweep n+1 loads + <= 2 count ops per position; 1 store + 1 list load per output; <= 2 rank loads per class-0 head, 1 per sample head); single-char branch 6 + 4 K1 + 5n + 3 n0 + n1 + 2 n2; fallback unchanged (6 + 2n + 4 n0 + 2 n1 + 3 n2). Worst measured ratio 0.96-1.00 on all 1M and 16M dev files, no violations.
+
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t K1 = dc->K + 1;
+        if (K1 <= 2048) {
+            /* Both lists are in suffix order, so their keys are non-decreasing: the first
+             * character, and the pair (T[x], T[x+1]) too. One sequential sweep over T counts,
+             * per key, the class-0 positions and the sample positions (< n); cursors over
+             * these counts then give each head's key for free, instead of scattered loads of T
+             * per head (almost always cache misses). Keys are pairs when K1 <= 32 (then a key
+             * tie leaves only the rank comparison; a pair difference decides, as the ranks of
+             * i+1 and j+1 order those suffixes by T[i+1] and T[j+1] first), else single
+             * characters. The interleaved count array (2 Bk entries, <= 16 KiB) stays cached. */
+            int pr = K1 <= 32 || (K1 <= 257 && K1 * K1 <= n / 8);
+            int32_t Bk = pr ? K1 * K1 : K1;
+            int32_t *hc = sa_alloc(2 * Bk, sizeof(int32_t));
+            for (int32_t c = 0; c < 2 * Bk; c++) ST(hc, c, 0);
+            { /* runs of equal keys are counted in registers and flushed once (a run of
+               * length L costs <= min(2L, 4) count operations instead of 2L) */
+              int32_t a = 0, pc = 0, k0 = 0, k1 = 0, nx = LD(T, 0);
+              for (int32_t q = 0; q < n; q++) {
+                  int32_t c = nx;
+                  if (pr) { nx = LD(T, q + 1); c = c * K1 + nx; } else if (q + 1 < n) nx = LD(T, q + 1);
+                  if (c != pc) {
+                      if (k0) ST(hc, 2 * pc, LD(hc, 2 * pc) + k0);
+                      if (k1) ST(hc, 2 * pc + 1, LD(hc, 2 * pc + 1) + k1);
+                      pc = c; k0 = 0; k1 = 0;
+                  }
+                  if (a == 0) k0++; else k1++;
+                  a++; if (a == 3) a = 0;
+              }
+              if (k0) ST(hc, 2 * pc, LD(hc, 2 * pc) + k0);
+              if (k1) ST(hc, 2 * pc + 1, LD(hc, 2 * pc + 1) + k1); }
+            int32_t p0 = 0, p1 = 0, k = 0;
+            int32_t c0 = -1, e0 = 0, c1 = -1, e1 = 0;   /* head keys; their buckets end at e0, e1 */
+            int32_t i = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;
+            int32_t j = 0, b1 = 0, rj = 0; uint32_t fj = 0;
+            if (m0 > 0) { i = LD(L0, 0); while (e0 <= 0) { c0++; e0 += LD(hc, 2 * c0); } }
+            if (m1 > 0) { j = LD(L1, 0); while (e1 <= 0) { c1++; e1 += LD(hc, 2 * c1 + 1); } }
+            while (p0 < m0 && p1 < m1) {
+                int less;                               /* sample head j < class-0 head i? */
+                if (c1 != c0) less = c1 < c0;
+                else if (j % 3 == 1) {
+                    if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                    if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                    less = rj < r1;
+                } else {
+                    if (!pr) {
+                        if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                        if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                    }
+                    if (b1 != a1) less = b1 < a1;
+                    else {
+                        if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                        if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                        less = rj < r2;
+                    }
+                }
+                if (less) {
+                    ST(SA, k, j); k++; p1++; fj = 0;
+                    if (p1 < m1) { j = LD(L1, p1); while (e1 <= p1) { c1++; e1 += LD(hc, 2 * c1 + 1); } }
+                } else {
+                    ST(SA, k, i); k++; p0++; fi = 0;
+                    if (p0 < m0) { i = LD(L0, p0); while (e0 <= p0) { c0++; e0 += LD(hc, 2 * c0); } }
+                }
+            }
+            while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) i = LD(L0, p0); }
+            while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+            sa_free(hc);
+            return;
+        }
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        if (m0 > 0) i = LD(L0, 0);
+        if (m1 > 0) j = LD(L1, 0);
+        while (p0 < m0 && p1 < m1) {
+            if (!(fi & 1u)) { a0 = LD(T, i); fi |= 1u; }
+            if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
+            } else {
+                if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) i = LD(L0, p0);
+            }
+        }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) i = LD(L0, p0); }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has 4 (T[i], T[i+1], rank(i+1), rank(i+2)), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        if (dc->K + 1 <= 2048) {
+            /* counting branch: 2 K1 zero stores; sweep 3 per text position; each cursor
+             * loads <= K1 count entries; heads load no first character: class 0 has <= 3
+             * keys, a residue-1 sample head 1, a residue-2 sample head 2 */
+            double K1 = dc->K + 1.0;
+            if (dc->K + 1 <= 32 || (dc->K + 1 <= 257 && (dc->K + 1) * (dc->K + 1) <= dc->n / 8))   /* pair keys: sweep loads T[0..n]; heads load only ranks */
+                return 7.0 + 4.0 * K1 * K1 + 3.0 * n + 2.0 * n + 2.0 * n0 + 1.0 * n1 + 1.0 * n2;
+            return 6.0 + 4.0 * K1 + 3.0 * n + 2.0 * n + 3.0 * n0 + 1.0 * n1 + 2.0 * n2;
+        }
+        return 6.0 + 2.0 * n + 4.0 * n0 + 2.0 * n1 + 3.0 * n2;
+    }
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK

@@ -1,0 +1,142 @@
+Idea: in the DC3 two-way merge, both input lists are sorted by their first character (class 0 by T[i], the sample list in suffix order), so on large texts with a small alphabet (n >= 16384 and K+1 <= n/64) each list is a few long runs of equal first characters. The merge now finds each run's end by galloping plus binary search over the list (O(log m) probes per run, at most K runs per list) and treats the run character as the head's first character, so no head loads T[i] / T[j] any more (one scattered access, usually a cache miss, per output). Ties inside a run still load T[i+1] / ranks lazily as before; the old path is kept for small n or large alphabets (deep recursion levels). Measured on the 1M dev files (geometric means): ops/char 66.98 -> 65.37, misses/char 11.69 -> 11.17, cost/char 141.48 -> 136.27 (every file improves, e.g. dna 146.95 -> 140.80, fibonacci 153.15 -> 142.11, rand256 108.70 -> 105.09, unary 91.56 -> 88.64). Changed bound (merge, run path): 6 + 2n + 3 n0 + n1 + 2 n2 + 2K (1 + 2(2 lg + 1)) with lg = ceil(log2 n), i.e. the old bound minus the n first-character loads plus, per list and per run (<= K runs), one run-character load and <= 2 lg + 1 probes of 2 loads (galloping <= lg + 1 probes, binary search <= lg); the old bound is unchanged on the other path. Worst measured merge ratio 0.92-1.00 (no violations).
+
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        /* First characters by bucket boundaries: both lists are sorted by their first
+         * character (class 0 by T[i], the sample in suffix order), so on texts with a small
+         * alphabet each list is a few long runs of equal first characters. The run end is
+         * found by galloping + binary search over the list (O(log m) probes per run), and
+         * inside a run the first character is known, so heads never load T[i] / T[j] (a
+         * scattered access per head). */
+        int32_t K1 = dc->K + 1;
+        int useb = n >= 16384 && K1 <= n / 64;
+        int32_t ca = 0, ea = 0, cb = 0, eb = 0;     /* current run character and run end */
+        if (m0 > 0) i = LD(L0, 0);
+        if (m1 > 0) j = LD(L1, 0);
+        while (p0 < m0 && p1 < m1) {
+            if (useb) {
+                if (p0 == ea) {
+                    /* new run: its character, then its end by galloping (probes p0+1, +2, +4,
+                     * ...) and binary search; <= lg + 1 + lg probes of 2 loads (2^lg >= m) */
+                    ca = LD(T, i);
+                    int32_t lo = p0, hi = m0, step = 1;
+                    for (;;) {
+                        if (step >= m0 - lo) break;
+                        int32_t q = lo + step;
+                        if (LD(T, LD(L0, q)) != ca) { hi = q; break; }
+                        lo = q; step *= 2;
+                    }
+                    while (hi - lo > 1) {
+                        int32_t mid = lo + (hi - lo) / 2;
+                        if (LD(T, LD(L0, mid)) == ca) lo = mid; else hi = mid;
+                    }
+                    ea = hi;
+                }
+                if (p1 == eb) {
+                    /* new run: its character, then its end by galloping (probes p1+1, +2, +4,
+                     * ...) and binary search; <= lg + 1 + lg probes of 2 loads (2^lg >= m) */
+                    cb = LD(T, j);
+                    int32_t lo = p1, hi = m1, step = 1;
+                    for (;;) {
+                        if (step >= m1 - lo) break;
+                        int32_t q = lo + step;
+                        if (LD(T, LD(L1, q)) != cb) { hi = q; break; }
+                        lo = q; step *= 2;
+                    }
+                    while (hi - lo > 1) {
+                        int32_t mid = lo + (hi - lo) / 2;
+                        if (LD(T, LD(L1, mid)) == cb) lo = mid; else hi = mid;
+                    }
+                    eb = hi;
+                }
+                a0 = ca; b0 = cb;
+            } else {
+                if (!(fi & 1u)) { a0 = LD(T, i); fi |= 1u; }
+                if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
+            } else {
+                if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) i = LD(L0, p0);
+            }
+        }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) i = LD(L0, p0); }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has 4 (T[i], T[i+1], rank(i+1), rank(i+2)), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        double K1 = dc->K + 1.0;
+        if (dc->n >= 16384 && dc->K + 1 <= dc->n / 64) {
+            /* run path: no first-character loads per head (n fewer). Each list has at most K
+             * runs (characters 1..K); per run 1 load of the run character and <= 2 lg + 1
+             * probes of 2 loads (lg = ceil(log2 n) >= ceil(log2 m)). */
+            double lg = 0, pw = 1;
+            while (pw < n) { pw *= 2; lg++; }
+            return 6.0 + 2.0 * n + 3.0 * n0 + 1.0 * n1 + 2.0 * n2 + 2.0 * (K1 - 1.0) * (1.0 + 2.0 * (2.0 * lg + 1.0));
+        }
+        return 6.0 + 2.0 * n + 4.0 * n0 + 2.0 * n1 + 3.0 * n2;
+    }
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK
