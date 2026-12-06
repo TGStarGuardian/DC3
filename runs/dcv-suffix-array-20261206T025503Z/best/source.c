@@ -124,7 +124,14 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
     int32_t K1 = K + 1;
     /* pack w characters into one radix digit while (K+1)^w buckets stay <= nR */
     int32_t w = 1, B = K1;
-    while (w < v && B <= nR / K1) { B *= K1; w++; }
+    while (w < v && B <= nR / K1) {
+        /* DC3: one pass over a whole-triple key is taken only while its tagged bucket array
+         * (2 (K+1)^3 words) stays near cache size; beyond that every histogram update, bucket
+         * cursor and scattered store into S misses (about 3 misses per sample), and two
+         * key-carrying passes (T[i+2], then the pair) are cheaper. */
+        if (v == 3 && w == 2 && B > 65536 / K1) break;
+        B *= K1; w++;
+    }
     int32_t P = (v + w - 1) / w;                        /* number of passes */
     if (v == 3 && P == 3 && nR / 8 <= K1) {
         /* Large alphabet (nR <= 8 (K+1) + 7; deep recursion levels, where names are nearly
@@ -444,7 +451,7 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
                 if (mx - mn > 19) { ok = 0; break; }
             }
             int32_t Kc = mx - mn + 2;
-            if (ok && Kc * Kc * Kc <= nR) { sh = mn - 1; K1 = Kc; B = Kc * Kc * Kc; P = 1; }
+            if (ok && Kc * Kc * Kc <= nR && Kc * Kc * Kc <= 65536) { sh = mn - 1; K1 = Kc; B = Kc * Kc * Kc; P = 1; }
         }
         /* the last pass's buckets are pairs (bucket start, tag of the last entry put there),
          * so a sample whose tuple equals its predecessor's in S is stored as -i */
@@ -576,7 +583,10 @@ static double bound_sort_sample(const dc_t *dc) {
 /* EVOLVE-BLOCK-START bound_sort_sample */
     double nR = dc->nR, K1 = dc->K + 1.0, v = dc->v, nd = dc->nd;
     double w = 1, B = K1;
-    while (w < v && B * K1 <= nR) { B *= K1; w++; }
+    while (w < v && B * K1 <= nR) {
+        if (dc->v == 3 && w == 2 && B * K1 > 65536) break;    /* as in sort_sample */
+        B *= K1; w++;
+    }
     double P = 1;
     while (P * w < v) P++;
     if (dc->v == 3 && P == 3 && (double)(dc->nR / 8) <= K1) {
@@ -707,6 +717,50 @@ static int32_t sort_class(const dc_t *dc, int r, const int32_t *S, const int32_t
         }
         int32_t K1 = K + 1;
         int32_t last1 = LD(dc->last, 0);                 /* block 0 is residue 1 */
+        int32_t m0 = (n + 2) / 3;
+        int32_t nb = 0;                                  /* K < 2^nb */
+        while (nb < 31 && (K >> nb) != 0) nb++;
+        int32_t bw = nb / 2, hb = nb - bw;                /* low / high digit bits */
+        if (nb > 10 && nb <= 20 && K1 >= m0 / 4 && ((n - 1) >> (31 - hb)) == 0) {
+            /* Large alphabet (deep recursion levels, names nearly distinct): the K-sized
+             * count array is touched at random (histogram, cursor per element: about 3 cache
+             * misses per element, plus 3 (K+1) ops to zero it and take prefix sums). Instead
+             * two LSD passes on T[i] split into a low digit of bw bits and a high digit of
+             * hb bits (at most 2^10 buckets each, cache resident). Both histograms come from
+             * one sequential sweep over class 0. The low pass is fused with the scan of S
+             * (rank order of i + 1, short suffixes first) and writes (i << hb) | high digit
+             * into tmp (fits in 31 bits), so the high pass reads its digit sequentially. */
+            int32_t NL = 1 << bw, NH = (K >> bw) + 1, msk = NL - 1, hm = (1 << hb) - 1;
+            int32_t *cnt = sa_alloc(NL + NH, sizeof(int32_t));
+            for (int32_t c = 0; c < NL + NH; c++) ST(cnt, c, 0);
+            for (int32_t i = 0; i < n; i += 3) {
+                int32_t c = LD(T, i), x = c & msk, y = NL + (c >> bw);
+                ST(cnt, x, LD(cnt, x) + 1);
+                ST(cnt, y, LD(cnt, y) + 1);
+            }
+            { int32_t sum = 0;
+              for (int32_t c = 0; c < NL; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+              sum = 0;
+              for (int32_t c = NL; c < NL + NH; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+            for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+                int32_t c = LD(T, i), x = c & msk, p = LD(cnt, x);
+                ST(cnt, x, p + 1); ST(tmp, p, (i << hb) | (c >> bw)); m++;
+            }
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j % 3 == 1 && j - 1 < n) {
+                    int32_t i = j - 1;
+                    int32_t c = LD(T, i), x = c & msk, p = LD(cnt, x);
+                    ST(cnt, x, p + 1); ST(tmp, p, (i << hb) | (c >> bw)); m++;
+                }
+            }
+            for (int32_t q = 0; q < m; q++) {
+                int32_t e = LD(tmp, q), y = NL + (e & hm), p = LD(cnt, y);
+                ST(cnt, y, p + 1); ST(out, p, e >> hb);
+            }
+            sa_free(cnt);
+            return m;
+        }
         int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
         for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
         for (int32_t i = 0; i < n; i += 3) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
@@ -795,6 +849,19 @@ static double bound_sort_class(const dc_t *dc, int r) {
         double m0 = (double)((dc->n + 2) / 3);
         if (r == 2) return 1.0;
         if (r == 1) return 2.0 * nR;
+        {   /* large-alphabet path (same condition): 1 load of last; zero + prefix sums 3 per
+             * bucket (2^bw + (K >> bw) + 1 buckets); histogram 5 per element (T[i], two
+             * cursor loads and stores); 1 load per S entry; low pass 4 per element (T[i],
+             * cursor load/store, tmp store); high pass 4 per element (tmp load, cursor
+             * load/store, out store). */
+            int32_t Kc = dc->K, nb = 0;
+            while (nb < 31 && (Kc >> nb) != 0) nb++;
+            int32_t bw = nb / 2, hb = nb - bw;
+            if (nb > 10 && nb <= 20 && Kc + 1 >= (dc->n + 2) / 3 / 4 && ((dc->n - 1) >> (31 - hb)) == 0) {
+                double NB = (double)(1 << bw) + (double)(Kc >> bw) + 1.0;
+                return 1.0 + 3.0 * NB + nR + 13.0 * m0;
+            }
+        }
         return 1.0 + 3.0 * (K + 1.0) + nR + 7.0 * m0;
     }
     double m = (dc->n - r + v - 1) / v + 1.0;

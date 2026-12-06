@@ -37,3 +37,20 @@ dcv0 is the run-2 seed (= run-1 best p00041), dcv1 is p00029, dcv2 is p00041 aga
 | **geomean** | **0.182** | **0.364** | **1.878** | **1.985** | **1.851** | **1.554** | **0.83** |
 
 Run-1 timings were reproduced within 1%. Adding the cache term to the Fitness turned "fewer operations" into actual speed: p00008 is 17% faster than K–S DC3 by geomean and wins on 8 of 9 files. It loses only on unary. libsais is still about 8.5× faster.
+
+## Third run: 2026-12-06 05:00, same machine, dev 16M files, median seconds
+
+| File | libsais | divsufsort | K–S DC3 | r2 p00008 | **r2 p00034** | p00034 / K–S |
+|---|---|---|---|---|---|---|
+| dna | 0.202 | 0.591 | 2.336 | 1.866 | **1.603** | 0.69 |
+| english | 0.214 | 0.437 | 2.584 | 1.958 | **1.954** | 0.76 |
+| fibonacci | 0.184 | 0.693 | 1.556 | 1.522 | **1.043** | 0.67 |
+| proteins | 0.259 | 0.676 | 2.387 | 1.743 | **1.631** | 0.68 |
+| rand256 | 0.177 | 0.398 | 2.141 | 1.459 | **1.395** | 0.65 |
+| rand4 | 0.213 | 0.636 | 2.027 | 1.736 | **1.443** | 0.71 |
+| repetitive | 0.197 | 0.430 | 2.620 | 2.142 | **2.063** | 0.79 |
+| sources | 0.196 | 0.368 | 2.467 | 1.966 | **1.932** | 0.78 |
+| unary | 0.077 | 0.014 | 0.483 | 0.523 | 0.489 | 1.01 |
+| **geomean** | **0.183** | **0.344** | **1.887** | **1.558** | **1.402** | **0.74** |
+
+p00034 (cost 119.9) is 26% faster than K–S DC3 by geomean. It is within 1% of K–S DC3 on unary and faster on every other file.
