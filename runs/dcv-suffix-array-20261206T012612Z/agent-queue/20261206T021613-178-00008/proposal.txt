@@ -1,0 +1,51 @@
+For v = 3, name_sample no longer calls ridx (2 loads per sample) or reloads both whole tuples for every comparison. The two block offsets are loaded once into locals, and the R index is computed as (i%3==1 ? o0 : o1) + i/3. The previous tuple's characters stay cached in locals and are loaded lazily, in order. So each character of each tuple is loaded at most once, either as the current tuple or as the cached previous one: at most 3 text loads per sample. Per sample that is 1 load of S, at most 3 text loads and 1 store. The claimed bound of name_sample for v = 3 is 2 + 5*nR (2 offset loads plus 5 per sample), and it holds for every input. The v != 3 path and its bound are unchanged. Measured with quick.sh, name_sample's ops/char roughly halved (e.g. english 16.1 -> 8.2, unary 19.9 -> 9.9). The geometric mean of total ops/char over the nine 1M files went from 92.64 to 85.23 (rand256 62.62 -> 58.08, english 113.68 -> 105.74, unary 104.91 -> 94.97). Correctness passes, and there are no bound violations (worst ratio 1.00, which is tight).
+
+<<<<<<< BLOCK name_sample
+    const int32_t *T = dc->T;
+    int32_t nR = dc->nR, v = dc->v;
+    if (v == 3) {
+        /* DC3: block offsets in locals (no ridx), previous tuple's characters cached in
+         * locals and loaded lazily in order, so each character of each tuple is loaded at
+         * most once (as current or as cached previous): <= 3 text loads per sample. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        int32_t name = 0, prev = 0, q0 = 0, q1 = 0, q2 = 0, kq = 0;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(S, q);
+            int32_t c0 = LD(T, i), c1 = 0, c2 = 0, k = 1;
+            int diff = 1;
+            if (q > 0) {
+                diff = c0 != q0;
+                if (!diff) {
+                    c1 = LD(T, i + 1); k = 2;
+                    if (kq < 2) q1 = LD(T, prev + 1);
+                    diff = c1 != q1;
+                    if (!diff) {
+                        c2 = LD(T, i + 2); k = 3;
+                        if (kq < 3) q2 = LD(T, prev + 2);
+                        diff = c2 != q2;
+                    }
+                }
+            }
+            if (diff) name++;
+            ST(R, (i % 3 == 1 ? o0 : o1) + i / 3, name);
+            prev = i; q0 = c0; q1 = c1; q2 = c2; kq = k;
+        }
+        return name;
+    }
+    int32_t name = 0, prev = -1;
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t i = LD(S, q);
+        int diff = (prev < 0);
+        for (int32_t l = 0; l < v && !diff; l++) diff = LD(T, i + l) != LD(T, prev + l);
+        if (diff) name++;
+        ST(R, ridx(dc, i), name);
+        prev = i;
+    }
+    return name;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_name_sample
+    double nR = dc->nR, v = dc->v;
+    /* DC3: 2 offset loads; per sample 1 load of S, 1 store, <= 3 text loads in total */
+    if (dc->v == 3) return 2.0 + 5.0 * nR;
+    return nR * (1.0 + 2.0 * v + 3.0);
+>>>>>>> BLOCK

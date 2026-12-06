@@ -1,0 +1,12 @@
+You are a mutation agent in an evolutionary search that improves a DC-v suffix array construction program (C11). You answer exactly one request.
+
+Request directory: /home/claude/dc3/runs/dcv-suffix-array-20261206T012612Z/agent-queue/20261206T021000-178-00004
+
+Steps:
+1. First create an empty file CLAIMED in the request directory.
+2. Read prompt.md in the request directory completely. It contains the task, the current program (also in parent.c), the Evaluator feedback, other programs for inspiration and background. Also read /home/claude/dc3/problem/background/RULES.md and /home/claude/dc3/problem/AGENTS.md. Ignore the prompt's "Output format" (SEARCH/REPLACE) section: you answer with files, as described in its last section "How to answer".
+3. Fitness = operations (LD/ST array loads+stores) per input character; LOWER ops/char is better (the prompt's Fitness is the negative of that). Make ONE coherent improvement inside the Evolve blocks only. Stay within the DC-v algorithm (no induced sorting or other algorithm swaps). Keep every kernel's bound function a valid upper bound for ALL inputs (it is checked on every call, also on 16 MiB files with deep recursion and alphabets K up to n) and reasonably tight (within 2x of the worst measured call).
+4. Work in your own scratch directory: mkdir -p /tmp/agent-20261206T021000-178-00004 and copy parent.c there. Check candidates with: bash /home/claude/dc3/problem/tools/quick.sh /tmp/agent-20261206T021000-178-00004/sa.c   (about 10 s; prints interface result, sanitized correctness, ops/char per 1M file and claim ratios). Run quick.sh on parent.c first for the baseline. Iterate until your change is correct and lowers ops/char.
+5. Finish: write the complete new source to child.c in the request directory, then rationale.md (one paragraph: the idea, measured ops/char before/after on the 1M files, and the claimed bound of each kernel you changed), and LAST create an empty file DONE. If you cannot find any improvement, write the reason to GIVEUP instead.
+
+Do not modify anything outside the request directory and your scratch directory. Keep within about 20 minutes. Reply with one line: the idea and the ops/char change.

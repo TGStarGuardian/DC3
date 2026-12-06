@@ -1,0 +1,71 @@
+Restructure sort_class for residue classes with d = 1 (class 0 in DC3; also class 0 of DC7/DC13): instead of staging the class in rank order of i+1 into out, radix-sorting it with one counting pass (histogram from the staged list, distribute into tmp) and copying back, the kernel now takes the bucket counts for T[i] directly from the text (i = r, r+v, ... < n), prefix-sums them, puts the few suffixes without a sample successor (i+1 > last) first into their buckets, and then scans S once in rank order, dropping each i = j-1 straight into its final slot of bucket T[i]. This is the same key (T[i], rank(i+1)) and the same stable LSD order, but removes the staging stores, the src reloads, the tmp writes and the copy back: per class member 7 ops instead of about 12. Measured on the 1M dev files (geometric mean) ops/char goes from 90.76 to 86.59 (sort_class e.g. english 22.1 -> 17.3, rand256 13.1 -> 10.3), correctness and sanitizer checks pass. Claimed bound for sort_class when dr[r] == 1: 3 + 3(K+1) + 7m + nR with m = (n - r + v - 1)/v + 1 (3 setup loads, init + prefix per count bucket, 3 ops per member for the text histogram, 1 load per S entry scanned, 4 ops per member placed, each member placed exactly once); it is exact up to the m slack, valid for all inputs (worst measured ratio 1.00, no violations). Other cases (d = 0, d > 1) and other kernels are unchanged.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    if (d == 1) {
+        /* One character, then the rank of i+1: bucket the class by T[i] with counts taken
+         * straight from the text, then fill each bucket in the rank order of i+1 by scanning
+         * S once (suffixes without a sample successor go first in their bucket). No staging
+         * list, no second pass, no copy back. */
+        int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
+        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
+        for (int32_t i = r; i < n; i += v) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); m++; }
+        int32_t sum = 0;
+        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        for (int32_t i = r; i < n; i += v) if (i + 1 > last) {
+            int32_t c = LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(out, p, i);
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - 1 < n && j - 1 >= 0) {
+                int32_t i = j - 1, c = LD(T, i), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(out, p, i);
+            }
+        }
+        sa_free(cnt);
+        return m;
+    }
+    /* suffixes shorter than d: their first d characters decide, so they go first */
+    for (int32_t i = r; i < n; i += v) if (i + d > last) { ST(out, m, i); m++; }
+    /* the rest in the rank order of i + d */
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t j = LD(S, q);
+        if (j % v == s && j - d < n && j - d >= 0) { ST(out, m, j - d); m++; }
+    }
+    if (d == 0) return m;
+    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
+    int32_t *src = out, *dst = tmp;
+    for (int32_t l = d - 1; l >= 0; l--) {
+        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
+        for (int32_t q = 0; q < m; q++) { int32_t c = LD(T, LD(src, q) + l); ST(cnt, c, LD(cnt, c) + 1); }
+        int32_t sum = 0;
+        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t c = LD(T, i + l);
+            int32_t p = LD(cnt, c);
+            ST(cnt, c, p + 1);
+            ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    if (src != out) for (int32_t q = 0; q < m; q++) ST(out, q, LD(src, q));
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    double m = (dc->n - r + v - 1) / v + 1.0;
+    double d = dc->dr[r];
+    /* d = 1: 3 setup loads, 3 per count bucket (init + prefix), 3 per class member for the
+     * text histogram, 1 per sample entry scanned, 4 per member placed. */
+    if (dc->dr[r] == 1) return 3.0 + 3.0 * (K + 1.0) + 7.0 * m + nR;
+    return 4.0 + 2.0 * m + 2.0 * nR + d * (9.0 * m + 3.0 * (K + 1.0)) + 2.0 * m;
+>>>>>>> BLOCK
