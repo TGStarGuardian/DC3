@@ -7,3 +7,5 @@ __pycache__/
 /third_party/src/
 /corpus/data/
 /runs/*/work/
+*.sqlite-shm
+*.sqlite-wal

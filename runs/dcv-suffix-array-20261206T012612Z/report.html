@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolver report: dcv-suffix-array</title>
+<style>
+:root { --bg:#fbfbfa; --fg:#1d1d1f; --muted:#666; --line:#ddd; --card:#fff; --add:#e6f4ea; --del:#fdecea; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16171a; --fg:#e8e8ea; --muted:#9a9aa0; --line:#33343a;
+  --card:#1e1f23; --add:#1d3a27; --del:#45201e; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif; margin:0 auto; max-width:980px; padding:16px; }
+h1 { font-size:1.5rem; margin:.5rem 0 } h2 { font-size:1.15rem; margin-top:2rem; border-bottom:1px solid var(--line); }
+table { border-collapse:collapse; width:100%; font-size:.9rem } td,th { border-bottom:1px solid var(--line); padding:4px 8px; text-align:left; vertical-align:top }
+.kpis { display:flex; flex-wrap:wrap; gap:12px } .kpi { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:140px }
+.kpi b { display:block; font-size:1.35rem } .muted { color:var(--muted) }
+svg.chart { width:100%; height:auto; background:var(--card); border:1px solid var(--line); border-radius:8px }
+.grid { stroke:var(--line) } .tick { fill:var(--muted); font-size:11px }
+.legend { font-size:.85rem; color:var(--muted); margin-top:4px } .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px }
+.heats { display:flex; flex-wrap:wrap; gap:16px } figure { margin:0 } figcaption { font-size:.85rem; color:var(--muted) }
+rect.empty { fill:var(--line); opacity:.4 }
+pre.diff { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; overflow-x:auto; font-size:.8rem }
+.add { background:var(--add); display:block } .del { background:var(--del); display:block } .hdr { color:var(--muted); display:block }
+td.rat { font-size:.82rem; white-space:pre-wrap } .scroll { overflow-x:auto }
+</style></head><body>
+<h1>Evolver report: dcv-suffix-array</h1>
+<p class="muted">Run dcv-suffix-array-20261206T012612Z · status completed · started 2026-12-06T01:26:12.998+00:00 · duration 686 s</p>
+<div class="kpis">
+<div class="kpi"><span class="muted">Best speedup</span><b>1.549×</b></div>
+<div class="kpi"><span class="muted">Best fitness</span><b>-114.511</b></div>
+<div class="kpi"><span class="muted">Programs</span><b>4</b></div>
+<div class="kpi"><span class="muted">LLM cost</span><b>$0.0000</b></div>
+</div>
+<p>evaluated: <b>4</b></p>
+<h2>Best Program (p00001) Scores</h2>
+<div class="scroll"><table><tr><th>Score</th><th>value</th><th>stderr</th><th>Seed</th></tr><tr><td>fitness_ops</td><td>114.511</td><td>–</td><td>177.348</td></tr><tr><td>ir_per_char</td><td>535.753</td><td>–</td><td>744.799</td></tr><tr><td>loose</td><td>0</td><td>–</td><td>0</td></tr><tr><td>ops_per_char</td><td>114.511</td><td>–</td><td>177.348</td></tr><tr><td>peak_bytes_per_char</td><td>19.9957</td><td>–</td><td>19.9957</td></tr><tr><td>top_v</td><td>3</td><td>–</td><td>3</td></tr><tr><td>unclaimed</td><td>0</td><td>–</td><td>0</td></tr></table></div>
+<h2>Fitness over evaluations</h2>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="Fitness over evaluations"><line x1="64" x2="744" y1="264.0" y2="264.0" class="grid"/><text x="58" y="268.0" class="tick" text-anchor="end">-180.5</text><line x1="64" x2="744" y1="202.0" y2="202.0" class="grid"/><text x="58" y="206.0" class="tick" text-anchor="end">-163.2</text><line x1="64" x2="744" y1="140.0" y2="140.0" class="grid"/><text x="58" y="144.0" class="tick" text-anchor="end">-145.9</text><line x1="64" x2="744" y1="78.0" y2="78.0" class="grid"/><text x="58" y="82.0" class="tick" text-anchor="end">-128.6</text><line x1="64" x2="744" y1="16.0" y2="16.0" class="grid"/><text x="58" y="20.0" class="tick" text-anchor="end">-111.4</text><text x="64.0" y="286" class="tick" text-anchor="middle">0</text><text x="200.0" y="286" class="tick" text-anchor="middle">1</text><text x="336.0" y="286" class="tick" text-anchor="middle">1</text><text x="472.0" y="286" class="tick" text-anchor="middle">2</text><text x="608.0" y="286" class="tick" text-anchor="middle">2</text><text x="744.0" y="286" class="tick" text-anchor="middle">3</text><text x="412.0" y="299" class="tick" text-anchor="middle">evaluation #</text><circle cx="64.0" cy="252.7" r="3" fill="#000" fill-opacity="0.45"><title>p00000: fitness -177.348</title></circle><circle cx="290.7" cy="27.3" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00001: fitness -114.511</title></circle><circle cx="517.3" cy="27.3" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00002: fitness -114.511</title></circle><circle cx="744.0" cy="201.8" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00003: fitness -163.154</title></circle><path d="M64.0,252.7 H290.7V27.3 H517.3V27.3 H744.0" fill="none" stroke="#2f6fdb" stroke-width="1.5" stroke-opacity="0.8"/><path d="M64.0,252.7 H290.7V27.3 H517.3V27.3 H744.0" fill="none" stroke="var(--fg)" stroke-width="2.5" /></svg><div class="legend"><span class="sw" style="background:var(--fg)"></span>overall best <span class="sw" style="background:#2f6fdb"></span>Island 0</div>
+<h2>Niche heatmaps (Elite Fitness per Niche)</h2>
+<div class="heats"><figure><figcaption>Island 0 — 3 Niches</figcaption><svg viewBox="0 0 106 206" width="106" height="206" class="heat"><rect x="40" y="44" width="20" height="20" fill="hsl(215,70%,85%)"><title>p00000: -177.348</title></rect><rect x="40" y="154" width="20" height="20" fill="hsl(215,70%,35%)"><title>p00001: -114.511</title></rect><rect x="40" y="0" width="20" height="20" fill="hsl(215,70%,74%)"><title>p00003: -163.154</title></rect><rect x="40" y="132" width="20" height="20" class="empty"/><rect x="40" y="110" width="20" height="20" class="empty"/><rect x="40" y="88" width="20" height="20" class="empty"/><rect x="40" y="66" width="20" height="20" class="empty"/><rect x="40" y="22" width="20" height="20" class="empty"/><rect x="62" y="154" width="20" height="20" class="empty"/><rect x="62" y="132" width="20" height="20" class="empty"/><rect x="62" y="110" width="20" height="20" class="empty"/><rect x="62" y="88" width="20" height="20" class="empty"/><rect x="62" y="66" width="20" height="20" class="empty"/><rect x="62" y="44" width="20" height="20" class="empty"/><rect x="62" y="22" width="20" height="20" class="empty"/><rect x="62" y="0" width="20" height="20" class="empty"/><rect x="84" y="154" width="20" height="20" class="empty"/><rect x="84" y="132" width="20" height="20" class="empty"/><rect x="84" y="110" width="20" height="20" class="empty"/><rect x="84" y="88" width="20" height="20" class="empty"/><rect x="84" y="66" width="20" height="20" class="empty"/><rect x="84" y="44" width="20" height="20" class="empty"/><rect x="84" y="22" width="20" height="20" class="empty"/><rect x="84" y="0" width="20" height="20" class="empty"/><text x="40" y="198" class="tick">v →</text><text x="2" y="12" class="tick">instructions ↑</text></svg></figure></div>
+<h2>Lineage of the best Program</h2>
+<div class="scroll"><table><tr><th>Program</th><th>speedup</th><th>fitness</th><th>model</th><th>rationale</th></tr><tr><td>p00001</td><td>1.549×</td><td>-114.511</td><td>agent</td><td class='rat'>Specialized DC3 merge with per-head key caching: for v = 3 the merge keeps, for each of the three class heads, the position and every key it can ever need in local variables (class 0: T[i], T[i+1], rank(i+1), rank(i+2); class 1: T[j], rank(j), rank(j+1); class 2: T[k], T[k+1], rank(k), rank(k+2)), with R indices computed directly from off[0], off[1] loaded once instead of through ridx. All comparisons are then free; per output only one store and a refill of the advanced head (at most 5 loads) are paid, versus about 4v loads of bookkeeping plus repeated character/rank loads per comparison befor</td></tr><tr><td>p00000</td><td>1×</td><td>-177.348</td><td>seed</td><td class='rat'></td></tr></table></div>
+<h2>Diff from the Seed to the best Program</h2>
+<pre class="diff"><span class="del">--- seed</span>
+<span class="add">+++ best (p00001)</span>
+<span class="hdr">@@ -247,6 +247,50 @@</span>
+<span class=""> /* EVOLVE-BLOCK-START merge */</span>
+<span class="">     const int32_t *T = dc-&gt;T;</span>
+<span class="">     int32_t n = dc-&gt;n, v = dc-&gt;v;</span>
+<span class="add">+    if (v == 3) {</span>
+<span class="add">+        /* DC3: keep each class head and all of its comparison keys in locals, so every</span>
+<span class="add">+         * comparison is free; only the advanced head is reloaded (at most 5 loads). */</span>
+<span class="add">+        int32_t o0 = LD(dc-&gt;off, 0), o1 = LD(dc-&gt;off, 1);</span>
+<span class="add">+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1), *L2 = LD(lists, 2);</span>
+<span class="add">+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1), m2 = LD(cnt, 2);</span>
+<span class="add">+        int32_t p0 = 0, p1 = 0, p2 = 0;</span>
+<span class="add">+        int32_t i0 = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0;   /* class 0 head */</span>
+<span class="add">+        int32_t i1 = 0, b0 = 0, s0 = 0, s1 = 0;           /* class 1 head */</span>
+<span class="add">+        int32_t i2 = 0, c0 = 0, c1 = 0, u0 = 0, u2 = 0;   /* class 2 head */</span>
+<span class="add">+        if (p0 &lt; m0) { i0 = LD(L0, 0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);</span>
+<span class="add">+            r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }</span>
+<span class="add">+        if (p1 &lt; m1) { i1 = LD(L1, 0); b0 = LD(T, i1);</span>
+<span class="add">+            s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }</span>
+<span class="add">+        if (p2 &lt; m2) { i2 = LD(L2, 0); c0 = LD(T, i2); c1 = LD(T, i2 + 1);</span>
+<span class="add">+            u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }</span>
+<span class="add">+        for (int32_t k = 0; k &lt; n; k++) {</span>
+<span class="add">+            int best = -1;</span>
+<span class="add">+            if (p0 &lt; m0) best = 0;</span>
+<span class="add">+            if (p1 &lt; m1) {</span>
+<span class="add">+                if (best &lt; 0) best = 1;</span>
+<span class="add">+                else if (b0 &lt; a0 || (b0 == a0 &amp;&amp; s1 &lt; r1)) best = 1;</span>
+<span class="add">+            }</span>
+<span class="add">+            if (p2 &lt; m2) {</span>
+<span class="add">+                if (best &lt; 0) best = 2;</span>
+<span class="add">+                else if (best == 1) { if (u0 &lt; s0) best = 2; }</span>
+<span class="add">+                else if (c0 &lt; a0 || (c0 == a0 &amp;&amp; (c1 &lt; a1 || (c1 == a1 &amp;&amp; u2 &lt; r2)))) best = 2;</span>
+<span class="add">+            }</span>
+<span class="add">+            if (best == 0) {</span>
+<span class="add">+                ST(SA, k, i0); p0++;</span>
+<span class="add">+                if (p0 &lt; m0) { i0 = LD(L0, p0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);</span>
+<span class="add">+                    r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }</span>
+<span class="add">+            } else if (best == 1) {</span>
+<span class="add">+                ST(SA, k, i1); p1++;</span>
+<span class="add">+                if (p1 &lt; m1) { i1 = LD(L1, p1); b0 = LD(T, i1);</span>
+<span class="add">+                    s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }</span>
+<span class="add">+            } else {</span>
+<span class="add">+                ST(SA, k, i2); p2++;</span>
+<span class="add">+                if (p2 &lt; m2) { i2 = LD(L2, p2); c0 = LD(T, i2); c1 = LD(T, i2 + 1);</span>
+<span class="add">+                    u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }</span>
+<span class="add">+            }</span>
+<span class="add">+        }</span>
+<span class="add">+        return;</span>
+<span class="add">+    }</span>
+<span class="">     int32_t *pos = sa_alloc(v, sizeof(int32_t));</span>
+<span class="">     for (int32_t r = 0; r &lt; v; r++) ST(pos, r, 0);</span>
+<span class="">     for (int32_t k = 0; k &lt; n; k++) {</span>
+<span class="hdr">@@ -275,6 +319,7 @@</span>
+<span class=""> static double bound_merge(const dc_t *dc) {</span>
+<span class=""> /* EVOLVE-BLOCK-START bound_merge */</span>
+<span class="">     double n = dc-&gt;n, v = dc-&gt;v;</span>
+<span class="add">+    if (dc-&gt;v == 3) return 8.0 + 6.0 * n;   /* 8 setup loads; per output 1 store + &lt;= 5 loads */</span>
+<span class="">     return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));</span>
+<span class=""> /* EVOLVE-BLOCK-END */</span>
+<span class=""> }</span></pre>
+<h2>Failures</h2>
+<div class="scroll"><table><tr><th>Stage</th><th>failures</th></tr></table></div>
+<p class="muted">Most common feedback lines:</p>
+<div class="scroll"><table><tr><th>count</th><th>first feedback line</th></tr></table></div>
+<h2>Model comparison</h2>
+<div class="scroll"><table><tr><th>model</th><th>Proposals</th><th>evaluated OK</th><th>improved on Parent</th><th>cost</th></tr><tr><td>agent</td><td>3</td><td>100 %</td><td>3</td><td>$0.0000</td></tr></table></div>
+</body></html>

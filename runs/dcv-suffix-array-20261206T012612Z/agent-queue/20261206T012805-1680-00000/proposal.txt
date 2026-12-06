@@ -1,0 +1,77 @@
+Specialized DC3 merge with per-head key caching: for v = 3 the merge keeps, for each of the three class heads, the position and every key it can ever need in local variables (class 0: T[i], T[i+1], rank(i+1), rank(i+2); class 1: T[j], rank(j), rank(j+1); class 2: T[k], T[k+1], rank(k), rank(k+2)), with R indices computed directly from off[0], off[1] loaded once instead of through ridx. All comparisons are then free; per output only one store and a refill of the advanced head (at most 5 loads) are paid, versus about 4v loads of bookkeeping plus repeated character/rank loads per comparison before. Other v fall back to the old generic merge. Measured on the 1M files (parent -> child): dna 169.9->109.4, english 204.4->137.2, fibonacci 214.8->133.4, proteins 147.3->96.1, rand256 116.4->78.0, rand4 148.2->94.2, repetitive 206.3->136.4, sources 200.2->133.3, unary 214.6->133.4 ops/char (merge 48-98 -> 9.4-16.9). Claimed bound of merge for v = 3: 8 + 6n (8 setup loads: off[0], off[1], 3 list pointers, 3 counts; each of the n positions is loaded into a head exactly once with at most 5 loads and stored once); measured ratio 0.94. Other v keep the previous bound.
+
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3: keep each class head and all of its comparison keys in locals, so every
+         * comparison is free; only the advanced head is reloaded (at most 5 loads). */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1), *L2 = LD(lists, 2);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1), m2 = LD(cnt, 2);
+        int32_t p0 = 0, p1 = 0, p2 = 0;
+        int32_t i0 = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0;   /* class 0 head */
+        int32_t i1 = 0, b0 = 0, s0 = 0, s1 = 0;           /* class 1 head */
+        int32_t i2 = 0, c0 = 0, c1 = 0, u0 = 0, u2 = 0;   /* class 2 head */
+        if (p0 < m0) { i0 = LD(L0, 0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);
+            r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }
+        if (p1 < m1) { i1 = LD(L1, 0); b0 = LD(T, i1);
+            s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }
+        if (p2 < m2) { i2 = LD(L2, 0); c0 = LD(T, i2); c1 = LD(T, i2 + 1);
+            u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }
+        for (int32_t k = 0; k < n; k++) {
+            int best = -1;
+            if (p0 < m0) best = 0;
+            if (p1 < m1) {
+                if (best < 0) best = 1;
+                else if (b0 < a0 || (b0 == a0 && s1 < r1)) best = 1;
+            }
+            if (p2 < m2) {
+                if (best < 0) best = 2;
+                else if (best == 1) { if (u0 < s0) best = 2; }
+                else if (c0 < a0 || (c0 == a0 && (c1 < a1 || (c1 == a1 && u2 < r2)))) best = 2;
+            }
+            if (best == 0) {
+                ST(SA, k, i0); p0++;
+                if (p0 < m0) { i0 = LD(L0, p0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);
+                    r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }
+            } else if (best == 1) {
+                ST(SA, k, i1); p1++;
+                if (p1 < m1) { i1 = LD(L1, p1); b0 = LD(T, i1);
+                    s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }
+            } else {
+                ST(SA, k, i2); p2++;
+                if (p2 < m2) { i2 = LD(L2, p2); c0 = LD(T, i2); c1 = LD(T, i2 + 1);
+                    u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }
+            }
+        }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) return 8.0 + 6.0 * n;   /* 8 setup loads; per output 1 store + <= 5 loads */
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK

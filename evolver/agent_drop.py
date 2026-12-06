@@ -36,6 +36,7 @@ from .llm import LLMError, LLMRequest, LLMResponse
 AGENT_INSTRUCTIONS = """\
 
 # How to answer (you are a coding agent, not a chat model)
+This section replaces the "Output format" above: you answer with files, not with edits in text.
 You may read files, edit, compile and run commands. Work in a scratch directory of your own;
 the Parent's full source is `{parent}` in this request directory, and the Problem directory
 (build scripts, Evaluator stages, harness, background) is `{problem_dir}`.

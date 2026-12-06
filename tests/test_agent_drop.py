@@ -73,3 +73,15 @@ def test_attach_marks_leftovers_stale(tmp_path):
     (q / "PENDING").write_text("")
     AgentDropClient(tmp_path).attach(tmp_path / "agent-queue")
     assert [r["state"] for r in list_requests(tmp_path / "agent-queue")] == ["STALE"]
+
+
+def test_locked_config_with_boundaries_reloads(toy):
+    """Regression: a Feature with `boundaries` got a default `intervals` written into the locked
+    config, which then failed to load ('give intervals or boundaries, not both')."""
+    from evolver.config import resolve, build_config
+    p = toy(max_evals=1)
+    cfg = load_config(p)
+    raw = dict(cfg.raw)
+    raw["features"] = [{"name": "f", "source": "score:xcount", "boundaries": [2.0, 4.0]}]
+    first = build_config(p, resolve(raw))
+    build_config(p, resolve(dict(first.raw)))   # reloading the result must not raise

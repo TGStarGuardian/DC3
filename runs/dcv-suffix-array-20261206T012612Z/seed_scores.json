@@ -1,0 +1,23 @@
+{
+ "fitness_ops": {
+  "value": 177.34814654763488
+ },
+ "ops_per_char": {
+  "value": 177.34814654763488
+ },
+ "unclaimed": {
+  "value": 0.0
+ },
+ "loose": {
+  "value": 0.0
+ },
+ "peak_bytes_per_char": {
+  "value": 19.99570631980896
+ },
+ "top_v": {
+  "value": 3.0
+ },
+ "ir_per_char": {
+  "value": 744.7988754354501
+ }
+}

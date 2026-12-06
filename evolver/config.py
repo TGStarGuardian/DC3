@@ -344,7 +344,8 @@ def build_config(problem_dir: Path, raw: dict[str, Any]) -> RunConfig:
             if intervals < 1:
                 raise ConfigError("feature intervals must be >= 1")
         features.append(FeatureSpec(fe["name"], s, intervals, [float(b) for b in bounds] if bounds else None))
-        fe.setdefault("intervals", intervals)
+        if not bounds:
+            fe.setdefault("intervals", intervals)   # a locked config must load again (boundaries exclude intervals)
 
     # models
     if not raw["models"]:
