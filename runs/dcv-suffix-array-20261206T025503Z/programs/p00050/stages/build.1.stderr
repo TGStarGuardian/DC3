@@ -1,0 +1,8 @@
+harness/sa_tool.c: In function ‘main’:
+harness/sa_tool.c:127:25: warning: unused variable ‘sa_cs_touches’ [-Wunused-variable]
+  127 |         extern uint64_t sa_cs_touches, sa_cs_misses;
+      |                         ^~~~~~~~~~~~~
+harness/sa_tool.c: In function ‘main’:
+harness/sa_tool.c:127:25: warning: unused variable ‘sa_cs_touches’ [-Wunused-variable]
+  127 |         extern uint64_t sa_cs_touches, sa_cs_misses;
+      |                         ^~~~~~~~~~~~~

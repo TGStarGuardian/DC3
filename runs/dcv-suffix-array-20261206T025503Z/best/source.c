@@ -326,13 +326,20 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
          * no text loads. */
         int32_t K3 = 3 * K1, tot = 5 * K1;
         int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
-        for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+        /* The three residue histograms are counted in a separate compact array h3[3t + a]
+         * (the three counts of one character share a cache line), so the text sweep touches
+         * one line per character instead of three lines spread over the 5 (K+1) words of cnt.
+         * cnt then needs zeroing only in its tag slots and the c = 0 bucket starts; the prefix
+         * sweep reads h3 and writes the bucket starts of cnt. */
+        int32_t *h3 = sa_alloc(3 * K1, sizeof(int32_t));
+        for (int32_t c = 0; c < 3 * K1; c++) ST(h3, c, 0);
+        for (int32_t c = 0; c < K1; c++) { ST(cnt, K1 + 2 * c + 1, 0); ST(cnt, K3 + 2 * c + 1, 0); }
+        ST(cnt, 0, 0); ST(cnt, K1, 0); ST(cnt, K3, 0);
         {
             int32_t a = 1;
             for (int32_t j = 1; j < n; j++) {
-                int32_t t = LD(T, j);
-                int32_t c = a == 0 ? t : a == 1 ? K1 + 2 * t : K3 + 2 * t;
-                ST(cnt, c, LD(cnt, c) + 1);
+                int32_t c = 3 * LD(T, j) + a;
+                ST(h3, c, LD(h3, c) + 1);
                 a++; if (a == 3) a = 0;
             }
         }
@@ -343,11 +350,12 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
         {
             int32_t s2 = z2, s1 = z1, s0 = z0;
             for (int32_t c = 1; c <= K; c++) {
-                int32_t h0 = LD(cnt, c), h1 = LD(cnt, K1 + 2 * c), h2 = LD(cnt, K3 + 2 * c);
+                int32_t h0 = LD(h3, 3 * c), h1 = LD(h3, 3 * c + 1), h2 = LD(h3, 3 * c + 2);
                 ST(cnt, c, s2); ST(cnt, K1 + 2 * c, s1); ST(cnt, K3 + 2 * c, s0);
                 s2 += h0 + h1 - (c == t1); s1 += h2 + h0; s0 += h1 + h2;
             }
         }
+        sa_free(h3);
         if (nR >= 16384) {
             /* Key carrying (large levels, where gathering T at scattered sample positions
              * misses): pass l = 2 slides a window over the text in text order and writes
@@ -355,6 +363,51 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
              * sequentially and writes (i or -i, T[i]) pairs into Bq; pass l = 0 reads Bq.
              * No pass gathers T at scattered positions. */
             int32_t imax = last0 > last1 ? last0 : last1;
+            if (K1 <= 46340) {
+                /* (K+1)^2 <= 2^31 - 1: the two carried characters pack into one word
+                 * T[i+1] K1 + T[i], so A holds pairs (8 bytes per entry instead of 12):
+                 * one store fewer in pass l = 2, one load fewer in pass l = 1, and fewer
+                 * cache lines streamed and scattered into. */
+                int32_t *A = sa_alloc(nR, 2 * sizeof(int32_t));
+                {
+                    int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+                    for (int32_t i = 1; i <= imax; i++) {
+                        c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                        rho++; if (rho == 3) rho = 0;
+                        if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
+                        int32_t p = LD(cnt, c2);
+                        ST(cnt, c2, p + 1);
+                        ST(A, 2 * p, i); ST(A, 2 * p + 1, c1 * K1 + c0);
+                    }
+                }
+                int32_t *Bq = sa_alloc(nR, 2 * sizeof(int32_t));
+                {                                       /* l = 1: A -> Bq */
+                    int32_t g2 = 0, e = LD(cnt, 0);
+                    for (int32_t q = 0; q < nR; q++) {
+                        while (q >= e) { g2++; e = LD(cnt, g2); }
+                        int32_t i = LD(A, 2 * q), y = LD(A, 2 * q + 1);
+                        int32_t c = K1 + 2 * (y / K1), p = LD(cnt, c);
+                        ST(cnt, c, p + 1);
+                        if (LD(cnt, c + 1) == g2 + 1) i = -i; else ST(cnt, c + 1, g2 + 1);
+                        ST(Bq, 2 * p, i); ST(Bq, 2 * p + 1, y % K1);
+                    }
+                }
+                sa_free(A);
+                {                                       /* l = 0: Bq -> S */
+                    int32_t g = 0;
+                    for (int32_t q = 0; q < nR; q++) {
+                        int32_t i = LD(Bq, 2 * q);
+                        if (i > 0) g++; else i = -i;
+                        int32_t c = K3 + 2 * LD(Bq, 2 * q + 1), p = LD(cnt, c);
+                        ST(cnt, c, p + 1);
+                        if (LD(cnt, c + 1) == g) i = -i; else ST(cnt, c + 1, g);
+                        ST(S, p, i);
+                    }
+                }
+                sa_free(Bq);
+                sa_free(cnt);
+                return;
+            }
             int32_t *A = sa_alloc(nR, 3 * sizeof(int32_t));
             {
                 int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
@@ -622,8 +675,13 @@ static double bound_sort_sample(const dc_t *dc) {
          * cost 7 per sample (tag load + <= 1 tag store) */
         /* key carrying (nR >= 16384): window sweep <= n + 3 loads; pass l = 2 5 per sample,
          * l = 1 9, l = 0 7 (in place of 4 + 7 + 7) */
-        if (dc->nR >= 16384) return 4.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + (n + 3.0) + 21.0 * nR;
-        return 4.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + 18.0 * nR;
+        /* compact residue histogram h3: the 5 K1 zero stores become 3 K1 (h3) + 2 K1 (tags)
+         * + 3 (c = 0 bucket starts) */
+        /* packed carried pair (K1 <= 46340): pass l = 2 4 per sample, l = 1 8 */
+        if (dc->nR >= 16384)
+            return 7.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + (n + 3.0)
+                   + (dc->K + 1 <= 46340 ? 19.0 : 21.0) * nR;
+        return 7.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + 18.0 * nR;
     }
     if (dc->v == 3) {
         /* P <= 2: 2 last loads; init, then 2 per bucket for prefix sums (tot buckets);
