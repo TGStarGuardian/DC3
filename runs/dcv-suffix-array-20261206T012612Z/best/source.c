@@ -120,32 +120,56 @@ static void base_case(const int32_t *T, int32_t n, int32_t K, int32_t *SA) {
 static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
 /* EVOLVE-BLOCK-START sort_sample */
     const int32_t *T = dc->T;
-    int32_t nR = dc->nR, K = dc->K, v = dc->v;
-    int32_t k = 0;
-    for (int b = 0; b < dc->nd; b++) {
-        int32_t last = LD(dc->last, b);
-        for (int32_t i = LD(dc->D, b); i <= last; i += v) { ST(S, k, i); k++; }
-    }
-    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
-    int32_t *src = S, *dst = tmp;
-    for (int32_t l = v - 1; l >= 0; l--) {               /* LSD radix sort, one pass per character */
-        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
-        for (int32_t q = 0; q < nR; q++) {
-            int32_t c = LD(T, LD(src, q) + l);
-            ST(cnt, c, LD(cnt, c) + 1);
+    int32_t nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    int32_t K1 = K + 1;
+    /* pack w characters into one radix digit while (K+1)^w buckets stay <= nR */
+    int32_t w = 1, B = K1;
+    while (w < v && B <= nR / K1) { B *= K1; w++; }
+    int32_t P = (v + w - 1) / w;                        /* number of passes */
+    int32_t *cnt = sa_alloc(B, sizeof(int32_t));
+    int32_t *src = S, *dst = (P & 1) ? S : tmp;        /* parity: the last pass lands in S */
+    int32_t hi = v;                                     /* group covers characters [lo, hi) */
+    for (int32_t p = 0; p < P; p++) {
+        int32_t g = (p == 0) ? v - (P - 1) * w : w;
+        int32_t lo = hi - g;
+        int32_t Bg = 1;
+        for (int32_t t = 0; t < g; t++) Bg *= K1;
+        for (int32_t c = 0; c < Bg; c++) ST(cnt, c, 0);
+        /* histogram straight from the sample positions (order does not matter) */
+        for (int b = 0; b < nd; b++) {
+            int32_t last = LD(dc->last, b);
+            for (int32_t i = LD(dc->D, b); i <= last; i += v) {
+                int32_t c = 0;
+                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                ST(cnt, c, LD(cnt, c) + 1);
+            }
         }
         int32_t sum = 0;
-        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
-        for (int32_t q = 0; q < nR; q++) {
-            int32_t i = LD(src, q);
-            int32_t c = LD(T, i + l);
-            int32_t p = LD(cnt, c);
-            ST(cnt, c, p + 1);
-            ST(dst, p, i);
+        for (int32_t c = 0; c < Bg; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        if (p == 0) {
+            for (int b = 0; b < nd; b++) {
+                int32_t last = LD(dc->last, b);
+                for (int32_t i = LD(dc->D, b); i <= last; i += v) {
+                    int32_t c = 0;
+                    for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                    int32_t q = LD(cnt, c);
+                    ST(cnt, c, q + 1);
+                    ST(dst, q, i);
+                }
+            }
+        } else {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t i = LD(src, q);
+                int32_t c = 0;
+                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                int32_t x = LD(cnt, c);
+                ST(cnt, c, x + 1);
+                ST(dst, x, i);
+            }
         }
-        int32_t *t = src; src = dst; dst = t;
+        src = dst; dst = (dst == S) ? tmp : S;
+        hi = lo;
     }
-    if (src != S) for (int32_t q = 0; q < nR; q++) ST(S, q, LD(src, q));
     sa_free(cnt);
 /* EVOLVE-BLOCK-END */
 }
@@ -153,8 +177,15 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
 /* Claimed upper bound on the operations of one sort_sample call (SA_NO_CLAIM if none). */
 static double bound_sort_sample(const dc_t *dc) {
 /* EVOLVE-BLOCK-START bound_sort_sample */
-    double nR = dc->nR, K = dc->K, v = dc->v;
-    return 3.0 * nR + 2.0 * dc->nd + v * (9.0 * nR + 3.0 * (K + 1.0)) + 2.0 * nR;
+    double nR = dc->nR, K1 = dc->K + 1.0, v = dc->v, nd = dc->nd;
+    double w = 1, B = K1;
+    while (w < v && B * K1 <= nR) { B *= K1; w++; }
+    double P = 1;
+    while (P * w < v) P++;
+    double g0 = v - (P - 1) * w, B0 = 1;
+    for (double t = 0; t < g0; t++) B0 *= K1;
+    /* per element: count (w+2) and distribute (w+3, +1 for loading src after pass 1) per pass */
+    return nR * (2.0 * v + 5.0 * P + (P - 1.0)) + 3.0 * (B0 + (P - 1.0) * B) + 2.0 * nd * (P + 1.0);
 /* EVOLVE-BLOCK-END */
 }
 
@@ -165,6 +196,35 @@ static int32_t name_sample(const dc_t *dc, const int32_t *S, int32_t *R) {
 /* EVOLVE-BLOCK-START name_sample */
     const int32_t *T = dc->T;
     int32_t nR = dc->nR, v = dc->v;
+    if (v == 3) {
+        /* DC3: R offsets of the two blocks in locals (no ridx), and the previous tuple's
+         * characters cached in locals. Characters are loaded lazily in order, so every
+         * character of every tuple is loaded at most once: <= 3 text loads per sample. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        int32_t name = 0, prev = 0, q0 = 0, q1 = 0, q2 = 0, kq = 0;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(S, q);
+            int32_t c0 = LD(T, i), c1 = 0, c2 = 0, k = 1;
+            int diff = 1;
+            if (q > 0) {
+                diff = c0 != q0;
+                if (!diff) {
+                    c1 = LD(T, i + 1); k = 2;
+                    if (kq < 2) q1 = LD(T, prev + 1);
+                    diff = c1 != q1;
+                    if (!diff) {
+                        c2 = LD(T, i + 2); k = 3;
+                        if (kq < 3) q2 = LD(T, prev + 2);
+                        diff = c2 != q2;
+                    }
+                }
+            }
+            if (diff) name++;
+            ST(R, (i % 3 == 1 ? o0 : o1) + i / 3, name);
+            prev = i; q0 = c0; q1 = c1; q2 = c2; kq = k;
+        }
+        return name;
+    }
     int32_t name = 0, prev = -1;
     for (int32_t q = 0; q < nR; q++) {
         int32_t i = LD(S, q);
@@ -181,6 +241,9 @@ static int32_t name_sample(const dc_t *dc, const int32_t *S, int32_t *R) {
 static double bound_name_sample(const dc_t *dc) {
 /* EVOLVE-BLOCK-START bound_name_sample */
     double nR = dc->nR, v = dc->v;
+    /* DC3: 2 offset loads; per sample 1 load of S, 1 store, and <= 3 text loads in total
+     * (each tuple character is loaded at most once, as current or as cached previous) */
+    if (dc->v == 3) return 2.0 + 5.0 * nR;
     return nR * (1.0 + 2.0 * v + 3.0);
 /* EVOLVE-BLOCK-END */
 }

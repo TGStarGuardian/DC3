@@ -1,0 +1,36 @@
+For v = 3, name_sample now keeps the previous sample tuple (T[i], T[i+1], T[i+2]) in locals. Each position loads only its own three characters, so the old code's up to 2v loads per position go down to v. The R index is also computed inline from off[0] and off[1], which are loaded once (blk[1] = 0, blk[2] = 1 in DC3), instead of through ridx at 2 loads per call. A position therefore costs exactly 1 (S) + 3 (T) + 1 (store R) = 5 operations, where the old code spent between 6 and 10. The general-v path is unchanged. On the 1M files the geometric mean falls from 100.65 to 94.33 ops/char (for example, unary 116.44 -> 106.52, english 120.81 -> 114.28, rand256 68.50 -> 64.84). The changed claim is bound_name_sample for v = 3, 2 + 5 nR, which is exact for all inputs (measured ratio 1.00); for other v it is still nR (4 + 2v). Correctness passes on 300 random texts and on the dev files.
+
+<<<<<<< BLOCK name_sample
+    const int32_t *T = dc->T;
+    int32_t nR = dc->nR, v = dc->v;
+    int32_t name = 0, prev = -1;
+    if (v == 3) {
+        /* DC3: the previous tuple stays in locals, so each position loads its own 3
+         * characters once; its R index is computed from off[0], off[1] (blk[1] = 0,
+         * blk[2] = 1) instead of ridx (2 loads). Per position: 1 + 3 + 1 operations. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        int32_t p0 = -1, p1 = -1, p2 = -1;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(S, q);
+            int32_t c0 = LD(T, i), c1 = LD(T, i + 1), c2 = LD(T, i + 2);
+            if (c0 != p0 || c1 != p1 || c2 != p2) name++;
+            ST(R, (i % 3 == 1 ? o0 : o1) + i / 3, name);
+            p0 = c0; p1 = c1; p2 = c2;
+        }
+        return name;
+    }
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t i = LD(S, q);
+        int diff = (prev < 0);
+        for (int32_t l = 0; l < v && !diff; l++) diff = LD(T, i + l) != LD(T, prev + l);
+        if (diff) name++;
+        ST(R, ridx(dc, i), name);
+        prev = i;
+    }
+    return name;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_name_sample
+    double nR = dc->nR, v = dc->v;
+    if (dc->v == 3) return 2.0 + 5.0 * nR;   /* 2 off loads; per position 1 + 3 loads + 1 store */
+    return nR * (1.0 + 2.0 * v + 3.0);
+>>>>>>> BLOCK

@@ -1,0 +1,1 @@
+{"passed": true, "scores": {"ir_per_char": 577.9606137396444}, "feedback": "instructions/char geometric mean 578.0: english.1M 663.5 instr/char; dna.1M 548.8 instr/char; rand256.1M 381.0 instr/char; repetitive.1M 670.2 instr/char; unary.1M 693.6 instr/char"}

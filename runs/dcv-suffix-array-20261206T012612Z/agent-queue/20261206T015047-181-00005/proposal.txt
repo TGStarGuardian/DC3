@@ -1,0 +1,112 @@
+sort_sample was the largest kernel (39-66 ops/char), spending one full LSD radix pass (count, prefix, scatter, 9 ops/elem) per tuple character plus a copy back. The rewrite treats groups of g consecutive characters as one radix digit (key = base-(K+1) number), with g the largest value such that (K+1)^g <= nR, so the count array of a digit never exceeds nR entries. At the top level (K = 256) this gives 2 passes instead of 3 for DC3, and in recursion levels with small alphabets (dna, rand4, fibonacci, unary) often a single pass. All digit histograms come from one scan of the text, where each text character is loaded once and fed into rolling keys ((w mod (K+1)^(s-1))*(K+1) + c, free arithmetic). The least significant pass enumerates sample positions in text order and also uses a rolling key when that is cheaper (one load per text position instead of s loads per sample). The later passes cost 4 + s_p ops per element. The parity of the pass count decides the first destination buffer, so nothing is copied back. Measured on the 1M files with quick.sh, the geometric mean went from 114.65 to 91.97 ops/char (for example english 137.15 -> 116.66, rand256 77.95 -> 64.36, unary 133.35 -> 96.24, dna 109.35 -> 86.42). On the 16M files fibonacci, english and rand4 show no violations, and peak memory is at most 22.5 B/char. The claimed bound of sort_sample is the exact operation count: nd + 3*tot + jend + 2*P*nR + (first pass: jend + 3*nR if rolling, else (s0+3)*nR) + 4*(P-1)*nR + (v-s0)*nR. Here jend = max(n-v+1,0) + 2v - 1, P = ceil(v/g), s0 is the size of the least significant group and tot = (P-1)*(K+1)^g + (K+1)^(v-(P-1)g). The bound recomputes g with the same integer loop as the kernel, and the worst measured ratio is 1.00. No other kernel changed.
+
+<<<<<<< BLOCK sort_sample
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    /* sample positions are exactly the i in [0, imax] with (i mod v) in D */
+    uint32_t mask = 0;
+    for (int b = 0; b < nd; b++) mask |= 1u << LD(dc->D, b);
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t imax = lo + v - 1, jend = imax + v;   /* text scans read T[0..jend) */
+    int32_t K1 = K + 1;
+    /* Radix digits are groups of g characters (key = base-(K+1) number), the largest g with
+     * (K+1)^g <= nR, so the count arrays never exceed nR entries per digit. P = passes. */
+    int32_t g = 1, Wg = K1, cap = nR;
+    while (g < v && Wg <= cap / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g;
+    int32_t sm = v - (P - 1) * g;                 /* size of the most significant group */
+    int32_t Wm = 1; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    int32_t Pg = 1; for (int32_t t = 1; t < g; t++) Pg *= K1;    /* K1^(g-1) */
+    int32_t Pm = Wm / K1;                                        /* K1^(sm-1) */
+    int32_t tot = (P - 1) * Wg + Wm;
+    int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+    for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+    /* group p (p = 0 least significant) covers characters [en_p - s_p, en_p), en_p = v - p*g;
+     * its key for sample i is the rolling window of size s_p ending at text position i+en_p-1 */
+    {
+        int32_t wg = 0, wm = 0, jm = 0;
+        for (int32_t j = 0; j < jend; j++) {
+            int32_t c = LD(T, j);
+            wg = (wg % Pg) * K1 + c;
+            wm = (wm % Pm) * K1 + c;
+            for (int32_t p = 0; p < P; p++) {
+                int32_t en = v - p * g;
+                int32_t i = j - en + 1;
+                if (i < 0 || i > imax) continue;
+                int32_t r = jm - en + 1; while (r < 0) r += v;
+                if ((mask >> r) & 1u) {
+                    int32_t x = p * Wg + (p == P - 1 ? wm : wg);
+                    ST(cnt, x, LD(cnt, x) + 1);
+                }
+            }
+            jm++; if (jm == v) jm = 0;
+        }
+    }
+    { int32_t sum = 0, p = 0, e = (P == 1 ? Wm : Wg);
+      for (int32_t c = 0; c < tot; c++) {
+          if (c == e) { sum = 0; p++; e += (p == P - 1 ? Wm : Wg); }
+          int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+    /* LSD passes; the parity of P decides where the first pass writes, so the result ends in S */
+    int32_t *dst = (P & 1) ? S : tmp, *src = (P & 1) ? tmp : S;
+    {   /* first pass (least significant group): enumerate the sample positions directly */
+        int32_t s0 = (P == 1 ? sm : g), P0 = (P == 1 ? Pm : Pg);
+        if (jend / s0 < nR) {     /* rolling window over the text: one load per text position */
+            int32_t w = 0, im = 0;
+            for (int32_t j = 0; j < v - 1; j++) { int32_t c = LD(T, j); w = (w % P0) * K1 + c; }
+            for (int32_t i = 0; i <= imax; i++) {
+                int32_t c = LD(T, i + v - 1);
+                w = (w % P0) * K1 + c;
+                if ((mask >> im) & 1u) {
+                    int32_t p = LD(cnt, w);
+                    ST(cnt, w, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        } else {
+            int32_t im = 0;
+            for (int32_t i = 0; i <= imax; i++) {
+                if ((mask >> im) & 1u) {
+                    int32_t x = 0;
+                    for (int32_t l = v - s0; l < v; l++) x = x * K1 + LD(T, i + l);
+                    int32_t p = LD(cnt, x);
+                    ST(cnt, x, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        }
+    }
+    for (int32_t p = 1; p < P; p++) {
+        int32_t *t = src; src = dst; dst = t;
+        int32_t en = v - p * g, st = en - (p == P - 1 ? sm : g), base = p * Wg;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = 0;
+            for (int32_t l = st; l < en; l++) x = x * K1 + LD(T, i + l);
+            x += base;
+            int32_t c = LD(cnt, x);
+            ST(cnt, x, c + 1);
+            ST(dst, c, i);
+        }
+    }
+    sa_free(cnt);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_sample
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v;
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t jend = lo + 2 * v - 1;
+    int32_t K1 = K + 1, g = 1, Wg = K1;
+    while (g < v && Wg <= nR / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g, sm = v - (P - 1) * g;
+    double Wm = 1.0; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    double tot = (P - 1.0) * Wg + Wm;
+    int32_t s0 = (P == 1 ? sm : g);
+    double R = nR;
+    /* D loads; init + prefix sums of the counts; histogram scan (one text load per position,
+     * 2 per (sample, digit)); first pass; later passes (src load, s_p text loads, 3) */
+    double b = dc->nd + 3.0 * tot + jend + 2.0 * P * R;
+    if (jend / s0 < nR) b += jend + 3.0 * R; else b += (s0 + 3.0) * R;
+    b += (P - 1.0) * (4.0 * R) + (v - s0) * R;
+    return b;
+>>>>>>> BLOCK

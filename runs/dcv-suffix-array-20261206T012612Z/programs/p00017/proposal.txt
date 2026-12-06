@@ -1,0 +1,110 @@
+For DC3, sort_sample's histogram scan incremented two counters per text position (T[j] is character l of sample position j-l for the two l with (j-l) mod 3 in D), costing 5 ops per text character. The new v=3 path keeps one counter per (residue of j, character) instead, so the scan costs 3 ops per text character (load T[j], load+store one counter); the histogram of character l is then the sum of two residue histograms (h0=c1+c2, h1=c2+c0, h2=c0+c1), formed in place while computing the three prefix sums in the same loop (3 loads + 3 stores per character value, the same as the old prefix-sum cost), with at most 6 boundary positions (j < l or j > imax+l, whose sample position j-l lies outside [0, imax]) subtracted via characters held in locals. The LSD passes are unchanged, and so is the generic v != 3 path. Saves about 2 ops per character per recursion level. Measured on the 1M files: geometric mean 98.52 -> 93.28 ops/char (e.g. english 117.49 -> 111.73, rand256 66.44 -> 63.10, unary 116.18 -> 110.22), all correct. New bound_sort_sample for v=3: nd + 3(n+3) + 6 + 9(K+1) + 14 nR (scan of imax+3 = n+3 positions, at most 6 boundary loads, count init 3(K+1) and combine/prefix 6(K+1), first pass 4 nR, two passes 5 nR each, no copy back); worst measured ratio 1.00 (no violations). Other kernels unchanged.
+
+<<<<<<< BLOCK sort_sample
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    /* sample positions are exactly the i in [0, imax] with (i mod v) in D */
+    uint32_t mask = 0;
+    for (int b = 0; b < nd; b++) mask |= 1u << LD(dc->D, b);
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t imax = lo + v - 1;
+    int32_t K1 = K + 1;
+    /* all v histograms in one scan of the text: T[j] is character l of sample position j - l */
+    int32_t *cnt = sa_alloc((int32_t)v * K1, sizeof(int32_t));
+    for (int32_t c = 0; c < v * K1; c++) ST(cnt, c, 0);
+    if (v == 3) {
+        /* DC3: one counter per (residue of j, character): T[j] is character l of sample
+         * position j - l for exactly the two l with (j - l) mod 3 in D, so the histogram of
+         * character l is the sum of two residue histograms, minus the few j near the ends
+         * whose sample position j - l lies outside [0, imax] (kept in locals). One increment
+         * per text position instead of two. */
+        int32_t jend = imax + 3, jm = 0;
+        for (int32_t j = 0; j < jend; j++) {
+            int32_t x = jm * K1 + LD(T, j);
+            ST(cnt, x, LD(cnt, x) + 1);
+            jm++; if (jm == 3) jm = 0;
+        }
+        int32_t e0a = -1, e0b = -1, e1a = -1, e1b = -1, e2a = -1, e2b = -1;
+        for (int32_t l = 0; l < 3; l++) {
+            for (int32_t j = 0; j < jend; j++) {
+                if (j == l) j = imax + l + 1;      /* only j < l and j > imax + l */
+                if (j >= jend) break;
+                int32_t rr = ((j - l) % 3 + 3) % 3;
+                if (!((mask >> rr) & 1u)) continue;
+                int32_t c = LD(T, j);
+                if (l == 0) { if (e0a < 0) e0a = c; else e0b = c; }
+                else if (l == 1) { if (e1a < 0) e1a = c; else e1b = c; }
+                else { if (e2a < 0) e2a = c; else e2b = c; }
+            }
+        }
+        int32_t s0 = 0, s1 = 0, s2 = 0;
+        for (int32_t c = 0; c < K1; c++) {
+            int32_t a0 = LD(cnt, c), a1 = LD(cnt, K1 + c), a2 = LD(cnt, 2 * K1 + c);
+            int32_t h0 = a1 + a2 - (c == e0a) - (c == e0b);
+            int32_t h1 = a2 + a0 - (c == e1a) - (c == e1b);
+            int32_t h2 = a0 + a1 - (c == e2a) - (c == e2b);
+            ST(cnt, c, s0); ST(cnt, K1 + c, s1); ST(cnt, 2 * K1 + c, s2);
+            s0 += h0; s1 += h1; s2 += h2;
+        }
+    } else {
+    int32_t jm = 0;
+    for (int32_t j = 0; j <= imax + v - 1; j++) {
+        int32_t c = LD(T, j);
+        for (int32_t l = 0; l < v; l++) {
+            int32_t i = j - l;
+            if (i < 0) break;
+            int32_t r = jm - l; if (r < 0) r += v;
+            if (i <= imax && ((mask >> r) & 1u)) {
+                int32_t x = l * K1 + c;
+                ST(cnt, x, LD(cnt, x) + 1);
+            }
+        }
+        jm++; if (jm == v) jm = 0;
+    }
+    for (int32_t l = 0; l < v; l++) {
+        int32_t sum = 0, base = l * K1;
+        for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, base + c); ST(cnt, base + c, sum); sum += t; }
+    }
+    }
+    /* LSD passes; v is odd, so starting into S leaves the result in S without a copy back */
+    int32_t *dst = (v & 1) ? S : tmp, *src = (v & 1) ? tmp : S;
+    {   /* first pass (character v-1): enumerate the sample positions directly */
+        int32_t base = (v - 1) * K1;
+        int32_t im = 0;
+        for (int32_t i = 0; i <= imax; i++) {
+            if ((mask >> im) & 1u) {
+                int32_t x = base + LD(T, i + v - 1);
+                int32_t p = LD(cnt, x);
+                ST(cnt, x, p + 1);
+                ST(dst, p, i);
+            }
+            im++; if (im == v) im = 0;
+        }
+    }
+    for (int32_t l = v - 2; l >= 0; l--) {
+        int32_t *t = src; src = dst; dst = t;
+        int32_t base = l * K1;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = base + LD(T, i + l);
+            int32_t p = LD(cnt, x);
+            ST(cnt, x, p + 1);
+            ST(dst, p, i);
+        }
+    }
+    if (dst != S) for (int32_t q = 0; q < nR; q++) ST(S, q, LD(dst, q));
+    sa_free(cnt);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_sample
+    double n = dc->n, nR = dc->nR, K = dc->K, v = dc->v;
+    if (dc->v == 3) {
+        /* D loads + residue histogram scan (imax + 3 <= n + 3 text positions, 3 ops each)
+         * + <= 6 boundary loads + init (3(K+1)) and combined prefix sums (6(K+1))
+         * + first pass (4/elem) + 2 passes (5/elem) */
+        return dc->nd + 3.0 * (n + 3.0) + 6.0 + 9.0 * (K + 1.0) + 14.0 * nR;
+    }
+    /* D loads + histogram scan (<= n + 2v text loads, 2 per (sample position, character))
+     * + init and prefix sums of v count arrays + first pass (4/elem) + v-1 passes (5/elem) */
+    return dc->nd + (n + 2.0 * v) + 2.0 * v * nR + 3.0 * v * (K + 1.0)
+         + 4.0 * nR + 5.0 * (v - 1.0) * nR + 2.0 * nR;
+>>>>>>> BLOCK

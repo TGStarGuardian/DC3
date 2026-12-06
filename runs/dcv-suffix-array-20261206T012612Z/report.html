@@ -20,26 +20,171 @@ pre.diff { background:var(--card); border:1px solid var(--line); border-radius:8
 td.rat { font-size:.82rem; white-space:pre-wrap } .scroll { overflow-x:auto }
 </style></head><body>
 <h1>Evolver report: dcv-suffix-array</h1>
-<p class="muted">Run dcv-suffix-array-20261206T012612Z · status completed · started 2026-12-06T01:26:12.998+00:00 · duration 686 s</p>
+<p class="muted">Run dcv-suffix-array-20261206T012612Z · status completed · started 2026-12-06T01:26:12.998+00:00 · duration 1921 s</p>
 <div class="kpis">
-<div class="kpi"><span class="muted">Best speedup</span><b>1.549×</b></div>
-<div class="kpi"><span class="muted">Best fitness</span><b>-114.511</b></div>
-<div class="kpi"><span class="muted">Programs</span><b>4</b></div>
+<div class="kpi"><span class="muted">Best speedup</span><b>2.031×</b></div>
+<div class="kpi"><span class="muted">Best fitness</span><b>-87.3025</b></div>
+<div class="kpi"><span class="muted">Programs</span><b>18</b></div>
 <div class="kpi"><span class="muted">LLM cost</span><b>$0.0000</b></div>
 </div>
-<p>evaluated: <b>4</b></p>
-<h2>Best Program (p00001) Scores</h2>
-<div class="scroll"><table><tr><th>Score</th><th>value</th><th>stderr</th><th>Seed</th></tr><tr><td>fitness_ops</td><td>114.511</td><td>–</td><td>177.348</td></tr><tr><td>ir_per_char</td><td>535.753</td><td>–</td><td>744.799</td></tr><tr><td>loose</td><td>0</td><td>–</td><td>0</td></tr><tr><td>ops_per_char</td><td>114.511</td><td>–</td><td>177.348</td></tr><tr><td>peak_bytes_per_char</td><td>19.9957</td><td>–</td><td>19.9957</td></tr><tr><td>top_v</td><td>3</td><td>–</td><td>3</td></tr><tr><td>unclaimed</td><td>0</td><td>–</td><td>0</td></tr></table></div>
+<p>duplicate: <b>2</b> · evaluated: <b>16</b></p>
+<h2>Best Program (p00016) Scores</h2>
+<div class="scroll"><table><tr><th>Score</th><th>value</th><th>stderr</th><th>Seed</th></tr><tr><td>fitness_ops</td><td>87.3025</td><td>–</td><td>177.348</td></tr><tr><td>ir_per_char</td><td>555.018</td><td>–</td><td>744.799</td></tr><tr><td>loose</td><td>0</td><td>–</td><td>0</td></tr><tr><td>ops_per_char</td><td>87.3025</td><td>–</td><td>177.348</td></tr><tr><td>peak_bytes_per_char</td><td>19.9957</td><td>–</td><td>19.9957</td></tr><tr><td>top_v</td><td>3</td><td>–</td><td>3</td></tr><tr><td>unclaimed</td><td>0</td><td>–</td><td>0</td></tr></table></div>
 <h2>Fitness over evaluations</h2>
-<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="Fitness over evaluations"><line x1="64" x2="744" y1="264.0" y2="264.0" class="grid"/><text x="58" y="268.0" class="tick" text-anchor="end">-180.5</text><line x1="64" x2="744" y1="202.0" y2="202.0" class="grid"/><text x="58" y="206.0" class="tick" text-anchor="end">-163.2</text><line x1="64" x2="744" y1="140.0" y2="140.0" class="grid"/><text x="58" y="144.0" class="tick" text-anchor="end">-145.9</text><line x1="64" x2="744" y1="78.0" y2="78.0" class="grid"/><text x="58" y="82.0" class="tick" text-anchor="end">-128.6</text><line x1="64" x2="744" y1="16.0" y2="16.0" class="grid"/><text x="58" y="20.0" class="tick" text-anchor="end">-111.4</text><text x="64.0" y="286" class="tick" text-anchor="middle">0</text><text x="200.0" y="286" class="tick" text-anchor="middle">1</text><text x="336.0" y="286" class="tick" text-anchor="middle">1</text><text x="472.0" y="286" class="tick" text-anchor="middle">2</text><text x="608.0" y="286" class="tick" text-anchor="middle">2</text><text x="744.0" y="286" class="tick" text-anchor="middle">3</text><text x="412.0" y="299" class="tick" text-anchor="middle">evaluation #</text><circle cx="64.0" cy="252.7" r="3" fill="#000" fill-opacity="0.45"><title>p00000: fitness -177.348</title></circle><circle cx="290.7" cy="27.3" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00001: fitness -114.511</title></circle><circle cx="517.3" cy="27.3" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00002: fitness -114.511</title></circle><circle cx="744.0" cy="201.8" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00003: fitness -163.154</title></circle><path d="M64.0,252.7 H290.7V27.3 H517.3V27.3 H744.0" fill="none" stroke="#2f6fdb" stroke-width="1.5" stroke-opacity="0.8"/><path d="M64.0,252.7 H290.7V27.3 H517.3V27.3 H744.0" fill="none" stroke="var(--fg)" stroke-width="2.5" /></svg><div class="legend"><span class="sw" style="background:var(--fg)"></span>overall best <span class="sw" style="background:#2f6fdb"></span>Island 0</div>
+<svg viewBox="0 0 760 300" class="chart" role="img" aria-label="Fitness over evaluations"><line x1="64" x2="744" y1="264.0" y2="264.0" class="grid"/><text x="58" y="268.0" class="tick" text-anchor="end">-181.9</text><line x1="64" x2="744" y1="202.0" y2="202.0" class="grid"/><text x="58" y="206.0" class="tick" text-anchor="end">-157.1</text><line x1="64" x2="744" y1="140.0" y2="140.0" class="grid"/><text x="58" y="144.0" class="tick" text-anchor="end">-132.3</text><line x1="64" x2="744" y1="78.0" y2="78.0" class="grid"/><text x="58" y="82.0" class="tick" text-anchor="end">-107.6</text><line x1="64" x2="744" y1="16.0" y2="16.0" class="grid"/><text x="58" y="20.0" class="tick" text-anchor="end">-82.8</text><text x="64.0" y="286" class="tick" text-anchor="middle">0</text><text x="200.0" y="286" class="tick" text-anchor="middle">3</text><text x="336.0" y="286" class="tick" text-anchor="middle">6</text><text x="472.0" y="286" class="tick" text-anchor="middle">9</text><text x="608.0" y="286" class="tick" text-anchor="middle">12</text><text x="744.0" y="286" class="tick" text-anchor="middle">15</text><text x="412.0" y="299" class="tick" text-anchor="middle">evaluation #</text><circle cx="64.0" cy="252.7" r="3" fill="#000" fill-opacity="0.45"><title>p00000: fitness -177.348</title></circle><circle cx="109.3" cy="95.4" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00001: fitness -114.511</title></circle><circle cx="154.7" cy="95.4" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00002: fitness -114.511</title></circle><circle cx="200.0" cy="217.2" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00003: fitness -163.154</title></circle><circle cx="245.3" cy="59.8" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00004: fitness -100.313</title></circle><circle cx="290.7" cy="91.6" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00006: fitness -113.013</title></circle><circle cx="336.0" cy="46.2" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00007: fitness -94.8627</title></circle><circle cx="381.3" cy="55.4" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00009: fitness -98.522</title></circle><circle cx="426.7" cy="56.1" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00010: fitness -98.8166</title></circle><circle cx="472.0" cy="37.7" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00011: fitness -91.4797</title></circle><circle cx="517.3" cy="42.7" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00012: fitness -93.4676</title></circle><circle cx="562.7" cy="35.0" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00013: fitness -90.3715</title></circle><circle cx="608.0" cy="35.7" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00014: fitness -90.6763</title></circle><circle cx="653.3" cy="40.2" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00015: fitness -92.4594</title></circle><circle cx="698.7" cy="27.3" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00016: fitness -87.3025</title></circle><circle cx="744.0" cy="42.8" r="3" fill="#2f6fdb" fill-opacity="0.45"><title>p00017: fitness -93.5115</title></circle><path d="M64.0,252.7 H109.3V95.4 H154.7V95.4 H245.3V59.8 H336.0V46.2 H472.0V37.7 H562.7V35.0 H698.7V27.3 H744.0" fill="none" stroke="#2f6fdb" stroke-width="1.5" stroke-opacity="0.8"/><path d="M64.0,252.7 H109.3V95.4 H154.7V95.4 H245.3V59.8 H336.0V46.2 H472.0V37.7 H562.7V35.0 H698.7V27.3 H744.0" fill="none" stroke="var(--fg)" stroke-width="2.5" /></svg><div class="legend"><span class="sw" style="background:var(--fg)"></span>overall best <span class="sw" style="background:#2f6fdb"></span>Island 0</div>
 <h2>Niche heatmaps (Elite Fitness per Niche)</h2>
-<div class="heats"><figure><figcaption>Island 0 — 3 Niches</figcaption><svg viewBox="0 0 106 206" width="106" height="206" class="heat"><rect x="40" y="44" width="20" height="20" fill="hsl(215,70%,85%)"><title>p00000: -177.348</title></rect><rect x="40" y="154" width="20" height="20" fill="hsl(215,70%,35%)"><title>p00001: -114.511</title></rect><rect x="40" y="0" width="20" height="20" fill="hsl(215,70%,74%)"><title>p00003: -163.154</title></rect><rect x="40" y="132" width="20" height="20" class="empty"/><rect x="40" y="110" width="20" height="20" class="empty"/><rect x="40" y="88" width="20" height="20" class="empty"/><rect x="40" y="66" width="20" height="20" class="empty"/><rect x="40" y="22" width="20" height="20" class="empty"/><rect x="62" y="154" width="20" height="20" class="empty"/><rect x="62" y="132" width="20" height="20" class="empty"/><rect x="62" y="110" width="20" height="20" class="empty"/><rect x="62" y="88" width="20" height="20" class="empty"/><rect x="62" y="66" width="20" height="20" class="empty"/><rect x="62" y="44" width="20" height="20" class="empty"/><rect x="62" y="22" width="20" height="20" class="empty"/><rect x="62" y="0" width="20" height="20" class="empty"/><rect x="84" y="154" width="20" height="20" class="empty"/><rect x="84" y="132" width="20" height="20" class="empty"/><rect x="84" y="110" width="20" height="20" class="empty"/><rect x="84" y="88" width="20" height="20" class="empty"/><rect x="84" y="66" width="20" height="20" class="empty"/><rect x="84" y="44" width="20" height="20" class="empty"/><rect x="84" y="22" width="20" height="20" class="empty"/><rect x="84" y="0" width="20" height="20" class="empty"/><text x="40" y="198" class="tick">v →</text><text x="2" y="12" class="tick">instructions ↑</text></svg></figure></div>
+<div class="heats"><figure><figcaption>Island 0 — 7 Niches</figcaption><svg viewBox="0 0 106 206" width="106" height="206" class="heat"><rect x="40" y="44" width="20" height="20" fill="hsl(215,70%,85%)"><title>p00000: -177.348</title></rect><rect x="40" y="154" width="20" height="20" fill="hsl(215,70%,35%)"><title>p00016: -87.3025</title></rect><rect x="40" y="0" width="20" height="20" fill="hsl(215,70%,77%)"><title>p00003: -163.154</title></rect><rect x="40" y="110" width="20" height="20" fill="hsl(215,70%,38%)"><title>p00015: -92.4594</title></rect><rect x="40" y="132" width="20" height="20" fill="hsl(215,70%,38%)"><title>p00012: -93.4676</title></rect><rect x="40" y="88" width="20" height="20" fill="hsl(215,70%,41%)"><title>p00009: -98.522</title></rect><rect x="40" y="66" width="20" height="20" fill="hsl(215,70%,37%)"><title>p00013: -90.3715</title></rect><rect x="40" y="22" width="20" height="20" class="empty"/><rect x="62" y="154" width="20" height="20" class="empty"/><rect x="62" y="132" width="20" height="20" class="empty"/><rect x="62" y="110" width="20" height="20" class="empty"/><rect x="62" y="88" width="20" height="20" class="empty"/><rect x="62" y="66" width="20" height="20" class="empty"/><rect x="62" y="44" width="20" height="20" class="empty"/><rect x="62" y="22" width="20" height="20" class="empty"/><rect x="62" y="0" width="20" height="20" class="empty"/><rect x="84" y="154" width="20" height="20" class="empty"/><rect x="84" y="132" width="20" height="20" class="empty"/><rect x="84" y="110" width="20" height="20" class="empty"/><rect x="84" y="88" width="20" height="20" class="empty"/><rect x="84" y="66" width="20" height="20" class="empty"/><rect x="84" y="44" width="20" height="20" class="empty"/><rect x="84" y="22" width="20" height="20" class="empty"/><rect x="84" y="0" width="20" height="20" class="empty"/><text x="40" y="198" class="tick">v →</text><text x="2" y="12" class="tick">instructions ↑</text></svg></figure></div>
 <h2>Lineage of the best Program</h2>
-<div class="scroll"><table><tr><th>Program</th><th>speedup</th><th>fitness</th><th>model</th><th>rationale</th></tr><tr><td>p00001</td><td>1.549×</td><td>-114.511</td><td>agent</td><td class='rat'>Specialized DC3 merge with per-head key caching: for v = 3 the merge keeps, for each of the three class heads, the position and every key it can ever need in local variables (class 0: T[i], T[i+1], rank(i+1), rank(i+2); class 1: T[j], rank(j), rank(j+1); class 2: T[k], T[k+1], rank(k), rank(k+2)), with R indices computed directly from off[0], off[1] loaded once instead of through ridx. All comparisons are then free; per output only one store and a refill of the advanced head (at most 5 loads) are paid, versus about 4v loads of bookkeeping plus repeated character/rank loads per comparison befor</td></tr><tr><td>p00000</td><td>1×</td><td>-177.348</td><td>seed</td><td class='rat'></td></tr></table></div>
+<div class="scroll"><table><tr><th>Program</th><th>speedup</th><th>fitness</th><th>model</th><th>rationale</th></tr><tr><td>p00016</td><td>2.031×</td><td>-87.3025</td><td>agent</td><td class='rat'>Cheaper DC3 naming with better locality: name_sample (v = 3) now keeps the two R block offsets off[0], off[1] in locals instead of calling ridx (2 loads) per sample, and caches the previous tuple&#x27;s characters in locals, loading each tuple character lazily and in order, so every character of every tuple is loaded at most once (previously each compared position cost 2 loads, one for each tuple). Per sample this is 1 load of S, at most 3 text loads in total and 1 store, versus up to 1 + 6 + 2 + 1 before; the generic v path is unchanged. Measured on the 1M dev files (quick.sh) the geometric mean d</td></tr><tr><td>p00007</td><td>1.87×</td><td>-94.8627</td><td>agent</td><td class='rat'>sort_sample is rewritten as an LSD radix sort that (a) packs w characters into one radix digit, choosing the largest w &lt;= v with (K+1)^w &lt;= nR buckets (w = 2 at the top level with K = 256, often w = 3 at deeper levels with small alphabets, so DC3 needs 2 or 1 passes instead of 3), (b) builds every histogram and the first distribution pass directly from the arithmetic enumeration of sample positions (no initial fill of S and no load of the source array), and (c) picks the first destination by the parity of the pass count so the last pass lands in S and the copy-back disappears. Per sample eleme</td></tr><tr><td>p00001</td><td>1.549×</td><td>-114.511</td><td>agent</td><td class='rat'>Specialized DC3 merge with per-head key caching: for v = 3 the merge keeps, for each of the three class heads, the position and every key it can ever need in local variables (class 0: T[i], T[i+1], rank(i+1), rank(i+2); class 1: T[j], rank(j), rank(j+1); class 2: T[k], T[k+1], rank(k), rank(k+2)), with R indices computed directly from off[0], off[1] loaded once instead of through ridx. All comparisons are then free; per output only one store and a refill of the advanced head (at most 5 loads) are paid, versus about 4v loads of bookkeeping plus repeated character/rank loads per comparison befor</td></tr><tr><td>p00000</td><td>1×</td><td>-177.348</td><td>seed</td><td class='rat'></td></tr></table></div>
 <h2>Diff from the Seed to the best Program</h2>
 <pre class="diff"><span class="del">--- seed</span>
-<span class="add">+++ best (p00001)</span>
-<span class="hdr">@@ -247,6 +247,50 @@</span>
+<span class="add">+++ best (p00016)</span>
+<span class="hdr">@@ -120,32 +120,56 @@</span>
+<span class=""> static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {</span>
+<span class=""> /* EVOLVE-BLOCK-START sort_sample */</span>
+<span class="">     const int32_t *T = dc-&gt;T;</span>
+<span class="del">-    int32_t nR = dc-&gt;nR, K = dc-&gt;K, v = dc-&gt;v;</span>
+<span class="del">-    int32_t k = 0;</span>
+<span class="del">-    for (int b = 0; b &lt; dc-&gt;nd; b++) {</span>
+<span class="del">-        int32_t last = LD(dc-&gt;last, b);</span>
+<span class="del">-        for (int32_t i = LD(dc-&gt;D, b); i &lt;= last; i += v) { ST(S, k, i); k++; }</span>
+<span class="del">-    }</span>
+<span class="del">-    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));</span>
+<span class="del">-    int32_t *src = S, *dst = tmp;</span>
+<span class="del">-    for (int32_t l = v - 1; l &gt;= 0; l--) {               /* LSD radix sort, one pass per character */</span>
+<span class="del">-        for (int32_t c = 0; c &lt;= K; c++) ST(cnt, c, 0);</span>
+<span class="del">-        for (int32_t q = 0; q &lt; nR; q++) {</span>
+<span class="del">-            int32_t c = LD(T, LD(src, q) + l);</span>
+<span class="del">-            ST(cnt, c, LD(cnt, c) + 1);</span>
+<span class="add">+    int32_t nR = dc-&gt;nR, K = dc-&gt;K, v = dc-&gt;v, nd = dc-&gt;nd;</span>
+<span class="add">+    int32_t K1 = K + 1;</span>
+<span class="add">+    /* pack w characters into one radix digit while (K+1)^w buckets stay &lt;= nR */</span>
+<span class="add">+    int32_t w = 1, B = K1;</span>
+<span class="add">+    while (w &lt; v &amp;&amp; B &lt;= nR / K1) { B *= K1; w++; }</span>
+<span class="add">+    int32_t P = (v + w - 1) / w;                        /* number of passes */</span>
+<span class="add">+    int32_t *cnt = sa_alloc(B, sizeof(int32_t));</span>
+<span class="add">+    int32_t *src = S, *dst = (P &amp; 1) ? S : tmp;        /* parity: the last pass lands in S */</span>
+<span class="add">+    int32_t hi = v;                                     /* group covers characters [lo, hi) */</span>
+<span class="add">+    for (int32_t p = 0; p &lt; P; p++) {</span>
+<span class="add">+        int32_t g = (p == 0) ? v - (P - 1) * w : w;</span>
+<span class="add">+        int32_t lo = hi - g;</span>
+<span class="add">+        int32_t Bg = 1;</span>
+<span class="add">+        for (int32_t t = 0; t &lt; g; t++) Bg *= K1;</span>
+<span class="add">+        for (int32_t c = 0; c &lt; Bg; c++) ST(cnt, c, 0);</span>
+<span class="add">+        /* histogram straight from the sample positions (order does not matter) */</span>
+<span class="add">+        for (int b = 0; b &lt; nd; b++) {</span>
+<span class="add">+            int32_t last = LD(dc-&gt;last, b);</span>
+<span class="add">+            for (int32_t i = LD(dc-&gt;D, b); i &lt;= last; i += v) {</span>
+<span class="add">+                int32_t c = 0;</span>
+<span class="add">+                for (int32_t l = lo; l &lt; hi; l++) c = c * K1 + LD(T, i + l);</span>
+<span class="add">+                ST(cnt, c, LD(cnt, c) + 1);</span>
+<span class="add">+            }</span>
+<span class="">         }</span>
+<span class="">         int32_t sum = 0;</span>
+<span class="del">-        for (int32_t c = 0; c &lt;= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }</span>
+<span class="del">-        for (int32_t q = 0; q &lt; nR; q++) {</span>
+<span class="del">-            int32_t i = LD(src, q);</span>
+<span class="del">-            int32_t c = LD(T, i + l);</span>
+<span class="del">-            int32_t p = LD(cnt, c);</span>
+<span class="del">-            ST(cnt, c, p + 1);</span>
+<span class="del">-            ST(dst, p, i);</span>
+<span class="del">-        }</span>
+<span class="del">-        int32_t *t = src; src = dst; dst = t;</span>
+<span class="del">-    }</span>
+<span class="del">-    if (src != S) for (int32_t q = 0; q &lt; nR; q++) ST(S, q, LD(src, q));</span>
+<span class="add">+        for (int32_t c = 0; c &lt; Bg; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }</span>
+<span class="add">+        if (p == 0) {</span>
+<span class="add">+            for (int b = 0; b &lt; nd; b++) {</span>
+<span class="add">+                int32_t last = LD(dc-&gt;last, b);</span>
+<span class="add">+                for (int32_t i = LD(dc-&gt;D, b); i &lt;= last; i += v) {</span>
+<span class="add">+                    int32_t c = 0;</span>
+<span class="add">+                    for (int32_t l = lo; l &lt; hi; l++) c = c * K1 + LD(T, i + l);</span>
+<span class="add">+                    int32_t q = LD(cnt, c);</span>
+<span class="add">+                    ST(cnt, c, q + 1);</span>
+<span class="add">+                    ST(dst, q, i);</span>
+<span class="add">+                }</span>
+<span class="add">+            }</span>
+<span class="add">+        } else {</span>
+<span class="add">+            for (int32_t q = 0; q &lt; nR; q++) {</span>
+<span class="add">+                int32_t i = LD(src, q);</span>
+<span class="add">+                int32_t c = 0;</span>
+<span class="add">+                for (int32_t l = lo; l &lt; hi; l++) c = c * K1 + LD(T, i + l);</span>
+<span class="add">+                int32_t x = LD(cnt, c);</span>
+<span class="add">+                ST(cnt, c, x + 1);</span>
+<span class="add">+                ST(dst, x, i);</span>
+<span class="add">+            }</span>
+<span class="add">+        }</span>
+<span class="add">+        src = dst; dst = (dst == S) ? tmp : S;</span>
+<span class="add">+        hi = lo;</span>
+<span class="add">+    }</span>
+<span class="">     sa_free(cnt);</span>
+<span class=""> /* EVOLVE-BLOCK-END */</span>
+<span class=""> }</span>
+<span class="hdr">@@ -153,8 +177,15 @@</span>
+<span class=""> /* Claimed upper bound on the operations of one sort_sample call (SA_NO_CLAIM if none). */</span>
+<span class=""> static double bound_sort_sample(const dc_t *dc) {</span>
+<span class=""> /* EVOLVE-BLOCK-START bound_sort_sample */</span>
+<span class="del">-    double nR = dc-&gt;nR, K = dc-&gt;K, v = dc-&gt;v;</span>
+<span class="del">-    return 3.0 * nR + 2.0 * dc-&gt;nd + v * (9.0 * nR + 3.0 * (K + 1.0)) + 2.0 * nR;</span>
+<span class="add">+    double nR = dc-&gt;nR, K1 = dc-&gt;K + 1.0, v = dc-&gt;v, nd = dc-&gt;nd;</span>
+<span class="add">+    double w = 1, B = K1;</span>
+<span class="add">+    while (w &lt; v &amp;&amp; B * K1 &lt;= nR) { B *= K1; w++; }</span>
+<span class="add">+    double P = 1;</span>
+<span class="add">+    while (P * w &lt; v) P++;</span>
+<span class="add">+    double g0 = v - (P - 1) * w, B0 = 1;</span>
+<span class="add">+    for (double t = 0; t &lt; g0; t++) B0 *= K1;</span>
+<span class="add">+    /* per element: count (w+2) and distribute (w+3, +1 for loading src after pass 1) per pass */</span>
+<span class="add">+    return nR * (2.0 * v + 5.0 * P + (P - 1.0)) + 3.0 * (B0 + (P - 1.0) * B) + 2.0 * nd * (P + 1.0);</span>
+<span class=""> /* EVOLVE-BLOCK-END */</span>
+<span class=""> }</span>
+<span class=""> </span>
+<span class="hdr">@@ -165,6 +196,35 @@</span>
+<span class=""> /* EVOLVE-BLOCK-START name_sample */</span>
+<span class="">     const int32_t *T = dc-&gt;T;</span>
+<span class="">     int32_t nR = dc-&gt;nR, v = dc-&gt;v;</span>
+<span class="add">+    if (v == 3) {</span>
+<span class="add">+        /* DC3: R offsets of the two blocks in locals (no ridx), and the previous tuple&#x27;s</span>
+<span class="add">+         * characters cached in locals. Characters are loaded lazily in order, so every</span>
+<span class="add">+         * character of every tuple is loaded at most once: &lt;= 3 text loads per sample. */</span>
+<span class="add">+        int32_t o0 = LD(dc-&gt;off, 0), o1 = LD(dc-&gt;off, 1);</span>
+<span class="add">+        int32_t name = 0, prev = 0, q0 = 0, q1 = 0, q2 = 0, kq = 0;</span>
+<span class="add">+        for (int32_t q = 0; q &lt; nR; q++) {</span>
+<span class="add">+            int32_t i = LD(S, q);</span>
+<span class="add">+            int32_t c0 = LD(T, i), c1 = 0, c2 = 0, k = 1;</span>
+<span class="add">+            int diff = 1;</span>
+<span class="add">+            if (q &gt; 0) {</span>
+<span class="add">+                diff = c0 != q0;</span>
+<span class="add">+                if (!diff) {</span>
+<span class="add">+                    c1 = LD(T, i + 1); k = 2;</span>
+<span class="add">+                    if (kq &lt; 2) q1 = LD(T, prev + 1);</span>
+<span class="add">+                    diff = c1 != q1;</span>
+<span class="add">+                    if (!diff) {</span>
+<span class="add">+                        c2 = LD(T, i + 2); k = 3;</span>
+<span class="add">+                        if (kq &lt; 3) q2 = LD(T, prev + 2);</span>
+<span class="add">+                        diff = c2 != q2;</span>
+<span class="add">+                    }</span>
+<span class="add">+                }</span>
+<span class="add">+            }</span>
+<span class="add">+            if (diff) name++;</span>
+<span class="add">+            ST(R, (i % 3 == 1 ? o0 : o1) + i / 3, name);</span>
+<span class="add">+            prev = i; q0 = c0; q1 = c1; q2 = c2; kq = k;</span>
+<span class="add">+        }</span>
+<span class="add">+        return name;</span>
+<span class="add">+    }</span>
+<span class="">     int32_t name = 0, prev = -1;</span>
+<span class="">     for (int32_t q = 0; q &lt; nR; q++) {</span>
+<span class="">         int32_t i = LD(S, q);</span>
+<span class="hdr">@@ -181,6 +241,9 @@</span>
+<span class=""> static double bound_name_sample(const dc_t *dc) {</span>
+<span class=""> /* EVOLVE-BLOCK-START bound_name_sample */</span>
+<span class="">     double nR = dc-&gt;nR, v = dc-&gt;v;</span>
+<span class="add">+    /* DC3: 2 offset loads; per sample 1 load of S, 1 store, and &lt;= 3 text loads in total</span>
+<span class="add">+     * (each tuple character is loaded at most once, as current or as cached previous) */</span>
+<span class="add">+    if (dc-&gt;v == 3) return 2.0 + 5.0 * nR;</span>
+<span class="">     return nR * (1.0 + 2.0 * v + 3.0);</span>
+<span class=""> /* EVOLVE-BLOCK-END */</span>
+<span class=""> }</span>
+<span class="hdr">@@ -247,6 +310,50 @@</span>
 <span class=""> /* EVOLVE-BLOCK-START merge */</span>
 <span class="">     const int32_t *T = dc-&gt;T;</span>
 <span class="">     int32_t n = dc-&gt;n, v = dc-&gt;v;</span>
@@ -90,7 +235,7 @@ td.rat { font-size:.82rem; white-space:pre-wrap } .scroll { overflow-x:auto }
 <span class="">     int32_t *pos = sa_alloc(v, sizeof(int32_t));</span>
 <span class="">     for (int32_t r = 0; r &lt; v; r++) ST(pos, r, 0);</span>
 <span class="">     for (int32_t k = 0; k &lt; n; k++) {</span>
-<span class="hdr">@@ -275,6 +319,7 @@</span>
+<span class="hdr">@@ -275,6 +382,7 @@</span>
 <span class=""> static double bound_merge(const dc_t *dc) {</span>
 <span class=""> /* EVOLVE-BLOCK-START bound_merge */</span>
 <span class="">     double n = dc-&gt;n, v = dc-&gt;v;</span>
@@ -103,5 +248,5 @@ td.rat { font-size:.82rem; white-space:pre-wrap } .scroll { overflow-x:auto }
 <p class="muted">Most common feedback lines:</p>
 <div class="scroll"><table><tr><th>count</th><th>first feedback line</th></tr></table></div>
 <h2>Model comparison</h2>
-<div class="scroll"><table><tr><th>model</th><th>Proposals</th><th>evaluated OK</th><th>improved on Parent</th><th>cost</th></tr><tr><td>agent</td><td>3</td><td>100 %</td><td>3</td><td>$0.0000</td></tr></table></div>
+<div class="scroll"><table><tr><th>model</th><th>Proposals</th><th>evaluated OK</th><th>improved on Parent</th><th>cost</th></tr><tr><td>agent</td><td>17</td><td>88 %</td><td>15</td><td>$0.0000</td></tr></table></div>
 </body></html>
