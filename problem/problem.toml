@@ -4,16 +4,17 @@ description = """
 Suffix array construction by the difference-cover algorithm DC-v (Kärkkäinen-Sanders-Burkhardt;
 DC3 is v = 3), single-threaded C11, byte input, n < 2^31. The skeleton (sample -> sort sample ->
 name -> recurse -> sort residue classes -> merge) is fixed; the kernels and the period v
-(3, 7 or 13) evolve. Fitness is the number of array loads and stores per input character
-(geometric mean over the dev corpus), which a paper-style proof must later bound: every kernel
-states a claimed upper bound on its own operations, checked on every call.
+(3, 7 or 13) evolve. Fitness is the cost per input character: array loads and stores plus 6x the
+misses of a simulated 64 KiB LRU cache (geometric means over the dev corpus). A paper-style proof
+must later bound the operations: every kernel states a claimed upper bound on its own operations,
+checked on every call.
 """
 source = "src/sa.c"
 background = ["background/RULES.md", "background/COST_MODEL.md", "background/DCV.md"]
 seed = 20261206
 
 [fitness]
-score = "fitness_ops"
+score = "fitness_cost"
 direction = "minimize"
 margin = 0.001                # operation counts are deterministic: no noise to guard against
 z = 0.0

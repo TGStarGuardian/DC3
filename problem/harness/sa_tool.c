@@ -123,15 +123,21 @@ int main(int argc, char **argv) {
         uint8_t *t = read_file(argv[2], limit, &n);
         int32_t *sa = malloc(sizeof(int32_t) * (n ? n : 1));
         memset(&sa_stats, 0, sizeof sa_stats);
+        extern int sa_cs_on;
+        extern uint64_t sa_cs_touches, sa_cs_misses;
+        void sa_cs_reset(void);
+        sa_cs_on = getenv("SA_CACHESIM") != NULL;
+        sa_cs_reset();
         sa_build(t, sa, n);
         uint64_t total = 0;
         for (int k = 0; k < SA_NKERNELS; k++) total += sa_stats.ops[k];
         extern uint64_t sa_ops_ld, sa_ops_st;
         printf("{\"n\": %d, \"ops\": %llu, \"loads\": %llu, \"stores\": %llu, \"kernel_ops\": %llu,"
-               " \"peak_bytes\": %llu, \"max_depth\": %d, \"top_v\": %d, \"kernels\": {",
+               " \"peak_bytes\": %llu, \"max_depth\": %d, \"top_v\": %d, \"cache_misses\": %llu, \"kernels\": {",
                n, (unsigned long long)(sa_ops_ld + sa_ops_st), (unsigned long long)sa_ops_ld,
                (unsigned long long)sa_ops_st, (unsigned long long)total,
-               (unsigned long long)sa_stats.peak_bytes, sa_stats.max_depth, sa_stats.top_v);
+               (unsigned long long)sa_stats.peak_bytes, sa_stats.max_depth, sa_stats.top_v,
+               (unsigned long long)(sa_cs_on ? sa_cs_misses : 0));
         for (int k = 0; k < SA_NKERNELS; k++)
             printf("%s\"%s\": {\"ops\": %llu, \"calls\": %llu, \"violations\": %llu, \"worst_ratio\": %.6f,"
                    " \"unclaimed\": %d}", k ? ", " : "", sa_kernel_names[k],

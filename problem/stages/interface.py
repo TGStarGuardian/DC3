@@ -85,7 +85,7 @@ def check_kernel(name: str, code: str, callable_names: set) -> list:
             errs.append("array subscripts [ ] are not allowed: use LD(a, i) / ST(a, i, x)")
         elif t in FORBIDDEN_WORDS:
             errs.append(f"'{t}' is not allowed: {FORBIDDEN_WORDS[t]}")
-        elif t.startswith("__builtin") or t.startswith("sa_ops"):
+        elif t.startswith("__builtin") or t.startswith("sa_ops") or t.startswith("sa_cs") or t == "__typeof__":
             errs.append(f"'{t}' is not allowed")
         elif t == "*" and prev == "," and decl and paren == decl_paren:
             pass        # another declarator of the same declaration
