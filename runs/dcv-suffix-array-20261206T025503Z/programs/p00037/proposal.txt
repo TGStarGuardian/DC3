@@ -1,0 +1,176 @@
+Deep DC3 recursion levels have nearly distinct names (K+1 comparable to n), so sort_class's class-0 counting sort on T[i] used a K-sized count array touched at random: zeroing and prefix sums cost 3(K+1) ops, and the histogram, cursor and scattered out store cost about 3-4 cache misses per element. When 10 < nb <= 20 (K < 2^nb), K+1 >= m0/4 and (n-1) << hb fits in 31 bits, class 0 is now sorted by two stable LSD passes on T[i], split into a low digit of bw = nb/2 bits and a high digit of hb = nb - bw bits. Each digit has at most 1024 buckets, so the counts stay in the cache. One sequential sweep over class 0 builds both histograms. The low pass is fused with the rank-order scan of S (short suffixes first) and writes packed (i << hb) | high digit into the existing tmp, so the high pass reads its digit sequentially and needs no second scattered T load and no new allocation. Geometric means (18 files for ops, 9 files of 1 MiB for misses): ops 64.96 -> 64.91/char, misses 9.701 -> 9.280/char, cost 123.17 -> 120.59/char. Some 1M files: english 161.67 -> 155.51, sources 158.67 -> 153.68, dna 129.32 -> 126.11, rand256 99.13 -> 95.11. The 16M ops do not change or drop slightly, because levels with nb > 20 keep the old path. Changed bound: bound_sort_class for r = 0 on the new path (same condition) is 1 + 3(2^bw + (K >> bw) + 1) + nR + 13 m0, with m0 = ceil(n/3). That counts 1 load of last, zeroing plus prefix sums at 3 per bucket, the histogram at 5 per element, 1 S load per entry, the low pass at 4 per element and the high pass at 4 per element. The worst measured ratio is 1.00 with no violations. All other bounds are unchanged.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    if (v == 3) {
+        /* DC3 as in Kärkkäinen-Sanders: the sample classes 1 and 2 are not split. Class 1's
+         * list holds the whole sample (residues 1 and 2, positions < n) in rank order, which
+         * is S itself; class 2 is left empty, and merge does a two-way merge of class 0
+         * against the merged sample. Class 0 (d = 1) takes one counting pass on T[i] whose
+         * histogram comes straight from the text and whose distribution is fused with the
+         * scan of S (rank order of i + 1, short suffixes first), writing straight to out. */
+        int32_t m = 0;
+        if (r == 2) return 0;
+        if (r == 1) {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j < n) { ST(out, m, j); m++; }
+            }
+            return m;
+        }
+        int32_t K1 = K + 1;
+        int32_t last1 = LD(dc->last, 0);                 /* block 0 is residue 1 */
+        int32_t m0 = (n + 2) / 3;
+        int32_t nb = 0;                                  /* K < 2^nb */
+        while (nb < 31 && (K >> nb) != 0) nb++;
+        int32_t bw = nb / 2, hb = nb - bw;                /* low / high digit bits */
+        if (nb > 10 && nb <= 20 && K1 >= m0 / 4 && ((n - 1) >> (31 - hb)) == 0) {
+            /* Large alphabet (deep recursion levels, names nearly distinct): the K-sized
+             * count array is touched at random (histogram, cursor per element: about 3 cache
+             * misses per element, plus 3 (K+1) ops to zero it and take prefix sums). Instead
+             * two LSD passes on T[i] split into a low digit of bw bits and a high digit of
+             * hb bits (at most 2^10 buckets each, cache resident). Both histograms come from
+             * one sequential sweep over class 0. The low pass is fused with the scan of S
+             * (rank order of i + 1, short suffixes first) and writes (i << hb) | high digit
+             * into tmp (fits in 31 bits), so the high pass reads its digit sequentially. */
+            int32_t NL = 1 << bw, NH = (K >> bw) + 1, msk = NL - 1, hm = (1 << hb) - 1;
+            int32_t *cnt = sa_alloc(NL + NH, sizeof(int32_t));
+            for (int32_t c = 0; c < NL + NH; c++) ST(cnt, c, 0);
+            for (int32_t i = 0; i < n; i += 3) {
+                int32_t c = LD(T, i), x = c & msk, y = NL + (c >> bw);
+                ST(cnt, x, LD(cnt, x) + 1);
+                ST(cnt, y, LD(cnt, y) + 1);
+            }
+            { int32_t sum = 0;
+              for (int32_t c = 0; c < NL; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+              sum = 0;
+              for (int32_t c = NL; c < NL + NH; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+            for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+                int32_t c = LD(T, i), x = c & msk, p = LD(cnt, x);
+                ST(cnt, x, p + 1); ST(tmp, p, (i << hb) | (c >> bw)); m++;
+            }
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j % 3 == 1 && j - 1 < n) {
+                    int32_t i = j - 1;
+                    int32_t c = LD(T, i), x = c & msk, p = LD(cnt, x);
+                    ST(cnt, x, p + 1); ST(tmp, p, (i << hb) | (c >> bw)); m++;
+                }
+            }
+            for (int32_t q = 0; q < m; q++) {
+                int32_t e = LD(tmp, q), y = NL + (e & hm), p = LD(cnt, y);
+                ST(cnt, y, p + 1); ST(out, p, e >> hb);
+            }
+            sa_free(cnt);
+            return m;
+        }
+        int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
+        for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
+        for (int32_t i = 0; i < n; i += 3) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
+        { int32_t sum = 0;
+          for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+        for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+            int32_t c = LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(out, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % 3 == 1 && j - 1 < n) {
+                int32_t i = j - 1;
+                int32_t c = LD(T, i), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(out, p, i); m++;
+            }
+        }
+        sa_free(cnt);
+        return m;
+    }
+    int32_t K1 = K + 1;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    if (d == 0) {
+        /* residue in the cover: the class is the sample of residue r in rank order */
+        for (int32_t i = r; i < n; i += v) if (i > last) { ST(out, m, i); m++; }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j < n) { ST(out, m, j); m++; }
+        }
+        return m;
+    }
+    /* d >= 1: the class is all i = r, r+v, ... < n. All d digit histograms come from one
+     * sweep over the class positions (no list loads), and the first radix pass (digit d-1)
+     * is fused with the gather: it distributes straight from the scan of S (rank order of
+     * i + d, short suffixes first), so the gathered list is never stored. The parity of d
+     * decides where the first pass writes, so the last pass lands in out (no copy back). */
+    int32_t *cnt = sa_alloc(d * K1, sizeof(int32_t));
+    for (int32_t c = 0; c < d * K1; c++) ST(cnt, c, 0);
+    for (int32_t i = r; i < n; i += v)
+        for (int32_t l = 0; l < d; l++) { int32_t c = l * K1 + LD(T, i + l); ST(cnt, c, LD(cnt, c) + 1); }
+    for (int32_t l = 0; l < d; l++) {
+        int32_t sum = 0;
+        for (int32_t c = l * K1; c < (l + 1) * K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+    }
+    int32_t *dst = (d & 1) ? out : tmp, *other = (d & 1) ? tmp : out;
+    {
+        int32_t base = (d - 1) * K1, ld = d - 1;
+        for (int32_t i = r; i < n; i += v) if (i + d > last) {
+            int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - d < n && j - d >= 0) {
+                int32_t i = j - d;
+                int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(dst, p, i); m++;
+            }
+        }
+    }
+    int32_t *src = dst; dst = other;
+    for (int32_t l = d - 2; l >= 0; l--) {
+        int32_t base = l * K1;
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t c = base + LD(T, i + l), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    if (dc->v == 3) {
+        /* r = 2: nothing. r = 1: 1 load per S entry, 1 store per sample position < n.
+         * r = 0 (m0 = ceil(n/3) elements): 1 load of last; 3 per bucket (zero, prefix sums);
+         * histogram 3 per element; 1 load per S entry; distribution 4 per element. */
+        double m0 = (double)((dc->n + 2) / 3);
+        if (r == 2) return 1.0;
+        if (r == 1) return 2.0 * nR;
+        {   /* large-alphabet path (same condition): 1 load of last; zero + prefix sums 3 per
+             * bucket (2^bw + (K >> bw) + 1 buckets); histogram 5 per element (T[i], two
+             * cursor loads and stores); 1 load per S entry; low pass 4 per element (T[i],
+             * cursor load/store, tmp store); high pass 4 per element (tmp load, cursor
+             * load/store, out store). */
+            int32_t Kc = dc->K, nb = 0;
+            while (nb < 31 && (Kc >> nb) != 0) nb++;
+            int32_t bw = nb / 2, hb = nb - bw;
+            if (nb > 10 && nb <= 20 && Kc + 1 >= (dc->n + 2) / 3 / 4 && ((dc->n - 1) >> (31 - hb)) == 0) {
+                double NB = (double)(1 << bw) + (double)(Kc >> bw) + 1.0;
+                return 1.0 + 3.0 * NB + nR + 13.0 * m0;
+            }
+        }
+        return 1.0 + 3.0 * (K + 1.0) + nR + 7.0 * m0;
+    }
+    double m = (dc->n - r + v - 1) / v + 1.0;
+    double d = dc->dr[r];
+    /* 3 setup loads, 1 load per S entry; d == 0: 1 store per output.
+     * d >= 1: zero + prefix sums 3 per bucket per digit; histogram 3 per element per digit;
+     * fused first pass 4 per element; each later pass 5 per element. */
+    if (d == 0) return 3.0 + nR + m;
+    return 3.0 + nR + 3.0 * d * (K + 1.0) + m * (3.0 * d + 4.0 + 5.0 * (d - 1.0));
+>>>>>>> BLOCK

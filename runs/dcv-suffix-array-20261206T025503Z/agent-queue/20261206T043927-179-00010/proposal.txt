@@ -1,0 +1,161 @@
+Run keys in the DC3 merge: both merge inputs (class 0 and the sample in rank order) are in suffix order, so their first characters and character pairs (T[x], T[x+1]) are non-decreasing; on large texts (n >= 16384) with small alphabets (K+1 <= n/8) each list is a few long runs of equal keys, so the key of a head inside a run is known without the scattered T[x] / T[x+1] gathers that almost always miss. Pair keys (w = 2) are used when (K+1)^2 <= n/4, else single characters (w = 1). For class 0 with w = 1 the run ends come for free from the first-character bucket tags that sort_class already writes (-i-1); otherwise (sample list, and class 0 with w = 2) a run end is found once per run by galloping plus binary search over the list (tags decoded during probes). Small/large-alphabet levels keep the lazy once-per-head key loads. The idea follows the run-key merge of p00029, adapted to this parent's tagged class-0 list. Measured on the 1M dev files (geometric means): cost/char 136.0 -> 127.8, ops/char 68.69 -> 67.15, misses/char 10.62 -> 9.58 (merge misses e.g. dna 4.67 -> 3.19, fibonacci 6.43 -> 4.03); every file improves. Changed claim (bound_merge, run-key case): 6 + 2n + (4-w) n0 + n1 + (3-w) n2 + runs, where runs = sum over galloped lists of R (w + (1+w)(2t+1)) with R = min(m, #keys), #keys = K (w=1) or K(K+1) (w=2), R 2^t >= m, plus t0 = min(K, n0) tagged T[i] loads for class 0 when w = 1; the non-run case keeps 6 + 2n + 3 n0 + min(K, n0) + 2 n1 + 3 n2. Worst measured ratio 0.79-1.00.
+
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        /* Run keys: both lists are in suffix order, so their first characters and their
+         * character pairs (T[x], T[x+1]) are non-decreasing. On a large text with a small
+         * alphabet each list is a few long runs of equal keys, and the key of a head inside a
+         * run is known without loading it (T[x], T[x+1] at scattered x almost always miss).
+         * Class 0 with single-character keys (w = 1): sort_class stores the first entry of
+         * each first-character bucket as -i-1, so the run ends are the tags, found for free
+         * as the heads advance. Otherwise (the sample list, and class 0 with pair keys,
+         * w = 2) a run's end is found by galloping + binary search when the run starts
+         * (O(log len) probes). w = 2 if (K+1)^2 <= n / 4, w = 1 if K+1 <= n / 8; small
+         * texts and large alphabets load keys lazily, once per head (w = 0). */
+        int32_t K1 = dc->K + 1;
+        int32_t w = 0;
+        if (n >= 16384 && K1 <= n / 8) w = (K1 <= 46340 && K1 * K1 <= n / 4) ? 2 : 1;
+        int32_t ea = 0, eb = 0;                         /* current run ends (galloping) */
+        if (m0 > 0) { i = LD(L0, 0); if (i < 0) { i = -i - 1; fi = 1u; } }
+        if (m1 > 0) j = LD(L1, 0);
+        while (p0 < m0 && p1 < m1) {
+            if (w == 2) {
+                if (p0 == ea) {
+                    a0 = LD(T, i); a1 = LD(T, i + 1);
+                    int32_t lo = p0, hi = m0, step = 1;
+                    for (;;) {
+                        if (step >= m0 - lo) break;
+                        int32_t q = lo + step, x = LD(L0, q);
+                        if (x < 0) x = -x - 1;
+                        if (LD(T, x) != a0 || LD(T, x + 1) != a1) { hi = q; break; }
+                        lo = q; step *= 2;
+                    }
+                    while (hi - lo > 1) {
+                        int32_t mid = lo + (hi - lo) / 2, x = LD(L0, mid);
+                        if (x < 0) x = -x - 1;
+                        if (LD(T, x) == a0 && LD(T, x + 1) == a1) lo = mid; else hi = mid;
+                    }
+                    ea = hi;
+                }
+            } else if (fi & 1u) { a0 = LD(T, i); fi &= ~1u; }
+            if (w) {
+                if (p1 == eb) {
+                    b0 = LD(T, j); if (w == 2) b1 = LD(T, j + 1);
+                    int32_t lo = p1, hi = m1, step = 1;
+                    for (;;) {
+                        if (step >= m1 - lo) break;
+                        int32_t q = lo + step, x = LD(L1, q);
+                        if (LD(T, x) != b0 || (w == 2 && LD(T, x + 1) != b1)) { hi = q; break; }
+                        lo = q; step *= 2;
+                    }
+                    while (hi - lo > 1) {
+                        int32_t mid = lo + (hi - lo) / 2, x = LD(L1, mid);
+                        if (LD(T, x) == b0 && (w != 2 || LD(T, x + 1) == b1)) lo = mid; else hi = mid;
+                    }
+                    eb = hi;
+                }
+            } else if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
+            } else {
+                if (w != 2) {
+                    if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                    if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) { i = LD(L0, p0); if (i < 0) { i = -i - 1; fi = 1u; } }
+            }
+        }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) { i = LD(L0, p0); if (i < 0) i = -i - 1; } }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has <= 3 (T[i+1], rank(i+1), rank(i+2)) plus T[i] (see below), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        /* T[i] of a class-0 head is loaded only at a tagged entry (the first of its
+         * first-character bucket), so at most min(n0, K) times in total */
+        double K = dc->K, t0 = K < n0 ? K : n0, K1 = K + 1.0;
+        if (dc->n >= 16384 && dc->K + 1 <= dc->n / 8) {
+            /* run keys of w characters: heads load no characters (class 0: rank(i+1),
+             * rank(i+2) and, if w == 1, T[i+1]; residue-1 sample head: rank(j+1); residue-2:
+             * rank(j+2) and, if w == 1, T[j+1]). Class 0 with w = 1: T[i] at tagged entries
+             * only, <= t0 loads. Galloped list of m entries: at most R = min(m, #keys) runs
+             * (#keys = K for w = 1, K (K+1) for w = 2: first characters are >= 1); per run w key
+             * loads and <= 2 floor(log2 len) + 1 probes of 1 + w loads (galloping matches at
+             * offsets 2^k - 1 <= len - 1, one mismatch, then a binary search over 2^k). As log2
+             * is concave and run lengths sum to m, the probes of a list total
+             * <= R (2 log2(m / R) + 1) <= R (2 t + 1) with R 2^t >= m. */
+            double w = (dc->K + 1 <= 46340 && (dc->K + 1) * (dc->K + 1) <= dc->n / 4) ? 2.0 : 1.0;
+            double keys = w == 2.0 ? (K1 - 1.0) * K1 : K1 - 1.0;
+            double runs = w == 2.0 ? 0.0 : t0;
+            for (int l = (w == 2.0 ? 0 : 1); l < 2; l++) {
+                double m = l == 0 ? n0 : n1 + n2;
+                double R = keys < m ? keys : m, t = 0, pw = R;
+                if (R < 1.0) continue;
+                while (pw < m) { pw *= 2; t++; }
+                runs += R * (w + (1.0 + w) * (2.0 * t + 1.0));
+            }
+            return 6.0 + 2.0 * n + (4.0 - w) * n0 + 1.0 * n1 + (3.0 - w) * n2 + runs;
+        }
+        return 6.0 + 2.0 * n + 3.0 * n0 + t0 + 2.0 * n1 + 3.0 * n2;
+    }
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK

@@ -136,21 +136,92 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
          * per sample each) are replaced by a few cheap, mostly local comparisons. */
         int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
         int32_t imax = last0 > last1 ? last0 : last1;
-        int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
-        for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
-        for (int32_t i = 1; i <= imax; i += 3) {
-            if (i <= last0) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
-            if (i + 1 <= last1) { int32_t c = LD(T, i + 1); ST(cnt, c, LD(cnt, c) + 1); }
+        /* Names this large make cnt[T[i]] and the scatter into S cache misses (about 3 per
+         * sample). For 2^14 <= K < 2^18 the first-character sort is instead an LSD radix
+         * sort on the two halves of T[i] (<= 512 buckets each): pass 0 streams (i, T[i]) pairs
+         * into a pair buffer, pass 1 streams them into S. Both passes write into <= 512
+         * sequential streams that stay in cache. Pass 1 tags an entry whose T[i] equals its
+         * predecessor's as -i (per high bucket, the low digit last put there), so the
+         * buckets of equal first characters are the runs of tagged entries. */
+        int32_t kb = 0;
+        while (kb < 31 && (K >> kb) > 0) kb++;
+        int two = kb > 14 && kb <= 18;
+        int32_t wb = (kb + 1) / 2, W = (int32_t)1 << wb, M = W - 1;
+        int32_t *cnt;
+        if (two) {
+            cnt = sa_alloc(3 * W, sizeof(int32_t));
+            for (int32_t c = 0; c < 3 * W; c++) ST(cnt, c, 0);
+            for (int32_t i = 1; i <= imax; i++) {
+                if (i % 3 == 0 || (i % 3 == 1 ? i > last0 : i > last1)) continue;
+                int32_t c = LD(T, i), lo = c & M, h = W + (c >> wb);
+                ST(cnt, lo, LD(cnt, lo) + 1); ST(cnt, h, LD(cnt, h) + 1);
+            }
+            { int32_t s0 = 0, s1 = 0;
+              for (int32_t c = 0; c < W; c++) {
+                  int32_t t0 = LD(cnt, c), t1 = LD(cnt, W + c);
+                  ST(cnt, c, s0); ST(cnt, W + c, s1); s0 += t0; s1 += t1;
+              } }
+            int32_t *pr = sa_alloc(nR, 2 * sizeof(int32_t));
+            for (int32_t i = 1; i <= imax; i++) {
+                if (i % 3 == 0 || (i % 3 == 1 ? i > last0 : i > last1)) continue;
+                int32_t c = LD(T, i), lo = c & M, p = LD(cnt, lo);
+                ST(cnt, lo, p + 1); ST(pr, 2 * p, i); ST(pr, 2 * p + 1, c);
+            }
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t i = LD(pr, 2 * q), c = LD(pr, 2 * q + 1);
+                int32_t h = c >> wb, p = LD(cnt, W + h), lo = (c & M) + 1;
+                ST(cnt, W + h, p + 1);
+                if (LD(cnt, 2 * W + h) == lo) i = -i; else ST(cnt, 2 * W + h, lo);
+                ST(S, p, i);
+            }
+            sa_free(pr);
+        } else {
+            /* First-character bucketing by linked lists instead of a counting sort: cnt
+             * holds pairs (count, head) per character. One sweep over the sample in text
+             * order pushes each position onto its bucket (the old head goes to nx, indexed by
+             * the sample's text-order index, so nx is written sequentially); one sweep over
+             * the buckets then writes S sequentially, following nx only inside buckets with
+             * >= 2 entries. Names are nearly distinct here, so this replaces three random
+             * accesses per sample (histogram, bucket cursor, scattered S store) by one.
+             * cnt[c] is then rewritten to the end of bucket c (c <= 2c: no unread pair is
+             * overwritten). */
+            cnt = sa_alloc(2 * K1, sizeof(int32_t));
+            int32_t *nx = sa_alloc(2 * (imax / 3) + 2, sizeof(int32_t));
+            for (int32_t c = 0; c < K1; c++) ST(cnt, 2 * c, 0);
+            for (int32_t i = 1; i <= imax; i += 3) {
+                int32_t k = 2 * (i / 3);
+                if (i <= last0) {
+                    int32_t c = LD(T, i), m = LD(cnt, 2 * c);
+                    if (m) ST(nx, k, LD(cnt, 2 * c + 1));
+                    ST(cnt, 2 * c + 1, i); ST(cnt, 2 * c, m + 1);
+                }
+                if (i + 1 <= last1) {
+                    int32_t c = LD(T, i + 1), m = LD(cnt, 2 * c);
+                    if (m) ST(nx, k + 1, LD(cnt, 2 * c + 1));
+                    ST(cnt, 2 * c + 1, i + 1); ST(cnt, 2 * c, m + 1);
+                }
+            }
+            { int32_t pos = 0;
+              for (int32_t c = 0; c < K1; c++) {
+                  int32_t m = LD(cnt, 2 * c);
+                  if (m) {
+                      int32_t x = LD(cnt, 2 * c + 1);
+                      for (int32_t t = 0; t < m; t++) {
+                          ST(S, pos, x); pos++;
+                          if (t + 1 < m) x = LD(nx, 2 * (x / 3) + (x % 3 == 2));
+                      }
+                  }
+                  ST(cnt, c, pos);
+              } }
+            sa_free(nx);
         }
-        { int32_t sum = 0;
-          for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
-        for (int32_t i = 1; i <= imax; i += 3) {
-            if (i <= last0) { int32_t c = LD(T, i), p = LD(cnt, c); ST(cnt, c, p + 1); ST(S, p, i); }
-            if (i + 1 <= last1) { int32_t c = LD(T, i + 1), p = LD(cnt, c); ST(cnt, c, p + 1); ST(S, p, i + 1); }
-        }
-        { int32_t st = 0;
-          for (int32_t c = 0; c < K1; c++) {
-              int32_t e = LD(cnt, c);
+        { int32_t st = 0, c = 0;
+          while (st < nR) {
+              int32_t e;
+              if (two) {
+                  e = st + 1;
+                  while (e < nR) { int32_t y = LD(S, e); if (y >= 0) break; ST(S, e, -y); e++; }
+              } else { e = LD(cnt, c); c++; }
               if (e - st == 2) {
                   /* a pair: one comparison sorts and tags it (second characters only on a
                    * tie of the first ones) */
@@ -216,15 +287,14 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
                       int32_t *t = src; src = dst; dst = t;
                   }
                   if (src != S) for (int32_t k = s; k < e; k++) ST(S, k, LD(src, k));
-                  /* tags for name_sample: a sample whose tuple equals its predecessor's is
-                   * stored as -i. Only within a first-character bucket can tuples be equal;
-                   * the keys were just touched by the bucket's sort (cache hits). */
-                  { int32_t x = LD(S, st), p1 = LD(T, x + 1), p2 = LD(T, x + 2);
-                    for (int32_t k = st + 1; k < e; k++) {
-                        x = LD(S, k);
-                        int32_t x1 = LD(T, x + 1), x2 = LD(T, x + 2);
-                        if (x1 == p1 && x2 == p2) ST(S, k, -x);
-                        p1 = x1; p2 = x2;
+                  /* tag for name_sample: a sample whose tuple equals its predecessor's is
+                   * stored as -i (keys were just touched by the sort: mostly cache hits) */
+                  { int32_t y = LD(S, s), p1 = LD(T, y + 1), p2 = LD(T, y + 2);
+                    for (int32_t k = s + 1; k < e; k++) {
+                        y = LD(S, k);
+                        int32_t y1 = LD(T, y + 1), y2 = LD(T, y + 2);
+                        if (y1 == p1 && y2 == p2) ST(S, k, -y);
+                        p1 = y1; p2 = y2;
                     } }
               }
               st = e;
@@ -242,11 +312,12 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
          * position 1 (residue 1) is not in the l = 2 multiset. */
         int32_t n = dc->n;
         int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
-        /* cnt layout: [0, K1) pass l = 2 positions; pass l = 1 and l = 0 buckets are pairs
-         * (position, tag of the last key put in the bucket) at K1 + 2c and 3K1 + 2c. The tags
-         * mark each sample whose tuple equals its predecessor's in the final order (stored
-         * as -i in S), so name_sample needs no text loads. */
-        int32_t tot = 5 * K1, K3 = 3 * K1;
+        /* cnt layout: [0, K1) pass l = 2 bucket starts; passes l = 1 and l = 0 use pairs
+         * (bucket start, group tag of the last entry put there) at K1 + 2c and 3K1 + 2c.
+         * The tags mark entries whose key so far equals their predecessor's (stored as -i),
+         * so in S a sample whose tuple equals its predecessor's is -i and name_sample needs
+         * no text loads. */
+        int32_t K3 = 3 * K1, tot = 5 * K1;
         int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
         for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
         {
@@ -270,51 +341,85 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
                 s2 += h0 + h1 - (c == t1); s1 += h2 + h0; s0 += h1 + h2;
             }
         }
-        /* The later digits travel with the positions as interleaved records, so the later
-         * passes read them sequentially instead of loading T at scattered positions.
-         * Pass l = 2: one sliding-window sweep over the text (each character loaded once)
-         * writes records (i, T[i+1], T[i]) into X. Pass l = 1: X -> pairs (i, T[i]) in Y.
-         * Pass l = 0: Y -> S. */
-        int32_t *X = sa_alloc(3 * nR, sizeof(int32_t));
-        {
+        if (nR >= 16384) {
+            /* Key carrying (large levels, where gathering T at scattered sample positions
+             * misses): pass l = 2 slides a window over the text in text order and writes
+             * (i, T[i+1], T[i]) triples into A; pass l = 1 reads its digit from A
+             * sequentially and writes (i or -i, T[i]) pairs into Bq; pass l = 0 reads Bq.
+             * No pass gathers T at scattered positions. */
             int32_t imax = last0 > last1 ? last0 : last1;
-            int32_t c0 = 0, c1 = t1, c2 = LD(T, 2), rho = 0;
-            for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
-                rho++; if (rho == 3) rho = 0;
-                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
-                int32_t p = LD(cnt, c2);
-                ST(cnt, c2, p + 1);
-                ST(X, 3 * p, i); ST(X, 3 * p + 1, c1); ST(X, 3 * p + 2, c0);
+            int32_t *A = sa_alloc(nR, 3 * sizeof(int32_t));
+            {
+                int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+                for (int32_t i = 1; i <= imax; i++) {
+                    c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                    rho++; if (rho == 3) rho = 0;
+                    if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
+                    int32_t p = LD(cnt, c2);
+                    ST(cnt, c2, p + 1);
+                    ST(A, 3 * p, i); ST(A, 3 * p + 1, c1); ST(A, 3 * p + 2, c0);
+                }
             }
+            int32_t *Bq = sa_alloc(nR, 2 * sizeof(int32_t));
+            {                                           /* l = 1: A -> Bq */
+                int32_t g2 = 0, e = LD(cnt, 0);
+                for (int32_t q = 0; q < nR; q++) {
+                    while (q >= e) { g2++; e = LD(cnt, g2); }
+                    int32_t i = LD(A, 3 * q);
+                    int32_t c = K1 + 2 * LD(A, 3 * q + 1), p = LD(cnt, c);
+                    ST(cnt, c, p + 1);
+                    if (LD(cnt, c + 1) == g2 + 1) i = -i; else ST(cnt, c + 1, g2 + 1);
+                    ST(Bq, 2 * p, i); ST(Bq, 2 * p + 1, LD(A, 3 * q + 2));
+                }
+            }
+            sa_free(A);
+            {                                           /* l = 0: Bq -> S */
+                int32_t g = 0;
+                for (int32_t q = 0; q < nR; q++) {
+                    int32_t i = LD(Bq, 2 * q);
+                    if (i > 0) g++; else i = -i;
+                    int32_t c = K3 + 2 * LD(Bq, 2 * q + 1), p = LD(cnt, c);
+                    ST(cnt, c, p + 1);
+                    if (LD(cnt, c + 1) == g) i = -i; else ST(cnt, c + 1, g);
+                    ST(S, p, i);
+                }
+            }
+            sa_free(Bq);
+            sa_free(cnt);
+            return;
         }
-        int32_t *Y = sa_alloc(2 * nR, sizeof(int32_t));
-        {                                               /* l = 1: X -> Y */
-            /* X is in T[i+2] order; cnt[c] now ends bucket c, so a cursor gives T[i+2].
-             * Y[p] gets -i if Y[p-1] (same bucket) has the same (T[i+1], T[i+2]). */
+        /* pass l = 2 straight from the sample positions into S */
+        for (int32_t i = 1; i <= last0; i += 3) {
+            int32_t c = LD(T, i + 2), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(S, p, i);
+        }
+        for (int32_t i = 2; i <= last1; i += 3) {
+            int32_t c = LD(T, i + 2), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(S, p, i);
+        }
+        {                                               /* l = 1: S -> tmp */
+            /* cnt[c] now ends bucket c of pass l = 2, so a cursor gives the group T[i+2] */
             int32_t g2 = 0, e = LD(cnt, 0);
             for (int32_t q = 0; q < nR; q++) {
                 while (q >= e) { g2++; e = LD(cnt, g2); }
-                int32_t i = LD(X, 3 * q), c = K1 + 2 * LD(X, 3 * q + 1), a = LD(X, 3 * q + 2);
-                int32_t p = LD(cnt, c);
+                int32_t i = LD(S, q);
+                int32_t c = K1 + 2 * LD(T, i + 1), p = LD(cnt, c);
                 ST(cnt, c, p + 1);
                 if (LD(cnt, c + 1) == g2 + 1) i = -i; else ST(cnt, c + 1, g2 + 1);
-                ST(Y, 2 * p, i); ST(Y, 2 * p + 1, a);
+                ST(tmp, p, i);
             }
         }
-        sa_free(X);
-        {                                               /* l = 0: Y -> S */
-            int32_t g = 0;                              /* group of (T[i+1], T[i+2]) in Y */
+        {                                               /* l = 0: tmp -> S */
+            int32_t g = 0;                              /* group of (T[i+1], T[i+2]) in tmp */
             for (int32_t q = 0; q < nR; q++) {
-                int32_t i = LD(Y, 2 * q), c = K3 + 2 * LD(Y, 2 * q + 1), p = LD(cnt, c);
+                int32_t i = LD(tmp, q);
                 if (i > 0) g++; else i = -i;
+                int32_t c = K3 + 2 * LD(T, i), p = LD(cnt, c);
                 ST(cnt, c, p + 1);
                 if (LD(cnt, c + 1) == g) i = -i; else ST(cnt, c + 1, g);
                 ST(S, p, i);
             }
         }
-        sa_free(Y);
-        (void)tmp;
         sa_free(cnt);
         return;
     }
@@ -324,16 +429,35 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
          * over the text, which loads each character once instead of once per tuple. */
         int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
         int32_t imax = last0 > last1 ? last0 : last1;
-        /* the last pass's buckets are pairs (position, tag of the last key put there), so
-         * a sample whose tuple equals its predecessor's in S is stored as -i */
+        /* Narrow character range (e.g. the byte text of DNA, 'A'..'T'): if all characters lie
+         * in [mn, mn + 19], shifting them to 1..20 (0 stays the terminator) makes the whole
+         * triple one digit of <= 21^3 buckets, so P == 2 becomes P == 1. The range check
+         * sweeps the text and stops as soon as the range exceeds the limit, so on wide
+         * alphabets it costs only a few loads. */
+        int32_t sh = 0;
+        if (P == 2) {
+            int32_t n = dc->n, mn = LD(T, 0), mx = mn, ok = 1;
+            for (int32_t j = 1; j < n; j++) {
+                int32_t c = LD(T, j);
+                if (c < mn) mn = c;
+                if (c > mx) mx = c;
+                if (mx - mn > 19) { ok = 0; break; }
+            }
+            int32_t Kc = mx - mn + 2;
+            if (ok && Kc * Kc * Kc <= nR) { sh = mn - 1; K1 = Kc; B = Kc * Kc * Kc; P = 1; }
+        }
+        /* the last pass's buckets are pairs (bucket start, tag of the last entry put there),
+         * so a sample whose tuple equals its predecessor's in S is stored as -i */
         int32_t B0 = P == 1 ? 0 : K1;
         int32_t tot = P == 1 ? 2 * B : K1 + 2 * B;
         int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
         for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
         {
             int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+            if (c1) c1 -= sh;
+            if (c2) c2 -= sh;
             for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                c0 = c1; c1 = c2; c2 = LD(T, i + 2); if (c2) c2 -= sh;
                 rho++; if (rho == 3) rho = 0;
                 if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
                 if (P == 1) {
@@ -354,8 +478,10 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
         }
         if (P == 1) {
             int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+            if (c1) c1 -= sh;
+            if (c2) c2 -= sh;
             for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                c0 = c1; c1 = c2; c2 = LD(T, i + 2); if (c2) c2 -= sh;
                 rho++; if (rho == 3) rho = 0;
                 if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
                 int32_t x = 2 * ((c0 * K1 + c1) * K1 + c2);
@@ -364,29 +490,35 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
                 if (LD(cnt, x + 1)) ST(S, p, -i); else { ST(cnt, x + 1, 1); ST(S, p, i); }
             }
         } else {
-            /* pass 0 by a second sliding sweep writes records (i, pair digit) into X, so
-             * pass 1 reads its digit sequentially instead of loading T at scattered i */
-            int32_t *X = sa_alloc(2 * nR, sizeof(int32_t));
-            int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
-            for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
-                rho++; if (rho == 3) rho = 0;
-                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
-                int32_t p = LD(cnt, c2);
-                ST(cnt, c2, p + 1); ST(X, 2 * p, i); ST(X, 2 * p + 1, K1 + 2 * (c0 * K1 + c1));
+            /* Key carrying: pass 0 runs the same sliding window over the text (in text
+             * order, so T is streamed) and writes each sample with its pass-1 digit,
+             * (i, T[i] K1 + T[i+1]), into a pair list; pass 1 reads the digit from that list
+             * sequentially instead of gathering T[i], T[i+1] at scattered positions (about
+             * one cache miss per sample on large texts). */
+            (void)tmp;
+            int32_t *pr = sa_alloc(nR, 2 * sizeof(int32_t));
+            {
+                int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+                for (int32_t i = 1; i <= imax; i++) {
+                    c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                    rho++; if (rho == 3) rho = 0;
+                    if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
+                    int32_t p = LD(cnt, c2);
+                    ST(cnt, c2, p + 1); ST(pr, 2 * p, i); ST(pr, 2 * p + 1, c0 * K1 + c1);
+                }
             }
-            /* X is in T[i+2] order; cnt[c] now ends bucket c, so a cursor gives T[i+2] */
+            /* cnt[c] now ends bucket c of pass 0, so a cursor gives the group T[i+2] */
             int32_t g2 = 0, e = LD(cnt, 0);
             for (int32_t q = 0; q < nR; q++) {
                 while (q >= e) { g2++; e = LD(cnt, g2); }
-                int32_t i = LD(X, 2 * q), x = LD(X, 2 * q + 1);
+                int32_t i = LD(pr, 2 * q);
+                int32_t x = K1 + 2 * LD(pr, 2 * q + 1);
                 int32_t p = LD(cnt, x);
                 ST(cnt, x, p + 1);
                 if (LD(cnt, x + 1) == g2 + 1) i = -i; else ST(cnt, x + 1, g2 + 1);
                 ST(S, p, i);
             }
-            sa_free(X);
-            (void)tmp;
+            sa_free(pr);
         }
         sa_free(cnt);
         return;
@@ -449,36 +581,53 @@ static double bound_sort_sample(const dc_t *dc) {
     while (P * w < v) P++;
     if (dc->v == 3 && P == 3 && (double)(dc->nR / 8) <= K1) {
         /* MSD path: 2 last loads; K1 zero stores, 2 K1 prefix sums, K1 bucket-end loads;
-         * histogram 3 and distribution 4 per sample. Refinement, per element of a bucket:
+         * (the counting-sort variant below). Refinement, per element of a bucket:
          * insertion sort of a run of m <= 8 costs <= (m-1) (3 key loads + 1 store) plus
          * <= m(m-1)/2 comparisons of 4 ops (load y, T[y+1], T[y+2], store), i.e.
          * (m-1)(2m+4)/m <= 18 per element; each merge level 4 per element (list load,
-         * T[x+1], T[x+2], store), levels <= L = #{t >= 0 : 8 * 2^t < nR}; copy back 2.
-         * Tags are set in the same bucket sweep, <= 4 per sample (S, two keys, tag store).
-         * A bucket of exactly 2 is sorted and tagged by one comparison: <= 8 ops. */
+         * T[x+1], T[x+2], store), levels <= L = #{t >= 0 : 8 * 2^t < nR}; copy back 2. */
         double L = 0, wd = 8;
         while (wd < nR) { wd *= 2; L++; }
-        return 2.0 + 4.0 * K1 + nR * (31.0 + 4.0 * L);
+        /* tagging right after each bucket's sort: <= 4 per element (S, T[x+1], T[x+2],
+         * tag store) */
+        double kb = 0;
+        while (kb < 31 && (double)(dc->K >> (int)kb) > 0) kb++;
+        if (kb > 14 && kb <= 18) {
+            /* two-digit first-character sort: 3W zero stores, 4W prefix sums; per sample
+             * histogram 5, pass 0 5, pass 1 <= 7, run scan <= 2 (load, un-tag store) in
+             * place of histogram 3 + distribution 4 */
+            double W = 1; for (double t = 0; t < (kb + 1) / 2 - 0.5; t++) W *= 2;
+            return 2.0 + 7.0 * W + nR * (43.0 + 4.0 * L);
+        }
+        /* linked-list first-character bucketing: K1 zero stores; push sweep <= 6 per
+         * sample (T[i], count, old head, nx store, head and count stores); bucket sweep
+         * <= 3 per bucket (count, head, end store) + 2 per sample (S store, nx load) */
+        return 2.0 + 5.0 * K1 + nR * (32.0 + 4.0 * L);
     }
     if (dc->v == 3 && P == 3) {
         /* 2 last loads + 3K1 init + 3 per text position in [1, n) + 1 (T[1])
-         * + 6 per bucket 1..K + sliding sweep <= n + 1 text loads (sample positions <= n)
-         * + per sample 5 (pass l = 2), 7 (pass l = 1) and 5 (pass l = 0) */
+         * + 6 per bucket 1..K + per sample 4 (pass l = 2) and 5 + 5 (later passes) */
         double n = dc->n, K = dc->K;
-        /* tagged buckets: init 5K1; cursor <= K1 loads; tag load + <= 1 tag store per sample
-         * in passes l = 1 and l = 0 */
-        return 3.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + (n + 1.0) + 21.0 * nR;
+        /* tagged pair buckets: init 5 K1; cursor <= K1 + 1 loads; passes l = 1 and l = 0
+         * cost 7 per sample (tag load + <= 1 tag store) */
+        /* key carrying (nR >= 16384): window sweep <= n + 3 loads; pass l = 2 5 per sample,
+         * l = 1 9, l = 0 7 (in place of 4 + 7 + 7) */
+        if (dc->nR >= 16384) return 4.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + (n + 3.0) + 21.0 * nR;
+        return 4.0 + 6.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + 18.0 * nR;
     }
     if (dc->v == 3) {
         /* P <= 2: 2 last loads; init, then 2 per bucket for prefix sums (tot buckets);
          * sweep <= n + 3 text loads (sample positions are <= n + 1) and 2 per histogram per
-         * sample. P == 1: a second sweep, 3 per sample. P == 2: a second sweep, 4 per sample
-         * (pass 0) and 5 per sample (pass 1). */
+         * sample. P == 1: a second sweep, 3 per sample. P == 2: 4 per sample (pass 0) and
+         * 6 per sample (pass 1). */
         double n = dc->n;
         /* tagged last-pass buckets: init 2B, prefix sums 2 per bucket; tag load + <= 1 tag
-         * store per sample; P == 2 cursor <= K1 loads */
+         * store per sample; P == 2 cursor <= K1 + 1 loads */
         if (P == 1) return 2.0 + 4.0 * B + 2.0 * (n + 3.0) + 7.0 * nR;
-        return 2.0 + 4.0 * K1 + 4.0 * B + 2.0 * (n + 3.0) + 15.0 * nR;
+        /* P == 2 adds the range check, <= n text loads. If it succeeds the P == 1 path runs
+         * with Bc = Kc^3 <= nR buckets: 2 + 4 Bc + 2 (n + 3) + 7 nR <= 2 + 2 (n + 3) + 11 nR,
+         * which is below the P == 2 cost below (nR >= 1); otherwise the P == 2 path runs. */
+        return n + 3.0 + 4.0 * K1 + 4.0 * B + 2.0 * (n + 3.0) + 16.0 * nR;
     }
     double g0 = v - (P - 1) * w, B0 = 1;
     for (double t = 0; t < g0; t++) B0 *= K1;

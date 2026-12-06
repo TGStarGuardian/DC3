@@ -42,7 +42,7 @@ agent_timeout_s = 3600
 background_max_tokens = 20000
 
 [budget]
-max_evaluations = 24
+max_evaluations = 36
 max_cost_usd = 1.0
 max_wall_clock_h = 0
 plateau_evaluations = 300

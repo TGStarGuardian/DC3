@@ -1,0 +1,173 @@
+Merge key records (memory locality in the DC3 merge, which caused the most cache misses, about 2.2 misses/char at depth 0). The heads of the class-0 list and of the sample list arrive in rank order, so each head's keys (T[j], T[j+1], rank(j+1) or rank(j+2)) are scattered loads into T and rank, which means 2-3 misses per head. On large levels (ceil(n/3) >= 4096) with K+1 <= 46340, merge now first makes one sequential sweep that packs, for each a, Q[4a] = rank(3a+1), Q[4a+1] = T[3a+1], Q[4a+2] = rank(3a+2), Q[4a+3] = T[3a+2]*(K+1) + T[3a+3]. A residue-2 head finds rank(3a+4) in Q[4a+4], right after its own record. These are the same rank indices the plain merge used. As a result, every head's keys sit in one 16-byte record (one miss) instead of 2-3 scattered lines. A locality probe skips the records when the rank order walks the text in a few interleaved streams, as in unary-like levels, where the plain loads already hit the cache: in 4 windows of 64 L1 heads it counts heads within 48 positions of one of the 32 previous heads, and skips if at least 64 of them are. Levels with larger K keep the plain merge, because there the first character usually decides and ranks are rarely loaded. A trial with unpacked 6-word records was worse. Measured on the 1M files (geometric mean): cost 133.35 -> 131.28/char, ops 66.55 -> 70.79, misses 10.53 -> 9.61. Per file: dna 136.94->133.82, english 171.34->169.14, fibonacci 145.07->140.10, proteins 129.75->128.50, rand256 104.66->103.08, rand4 114.50->111.38, repetitive 175.02->172.81, sources 166.57->164.64, unary 86.42->87.03. Bound of merge (only kernel changed): the old DC3 bound 6 + 2n + 3n0 + min(K,n0) + 2n1 + 3n2, plus 8450 + 9 n0 when n0 >= 4096 and K+1 <= 46340. That covers a probe of <= 256*33 loads, plus building the records with 1 initial load, 5 loads + 4 stores per record and 1 final store. In the record merge, a residue-2 head loads 2 keys instead of 3, and other heads load no more than before. The worst measured ratio is 0.92-0.94, and there were no violations on english.16M or rand4.16M.
+
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        /* class-0 entries stored as -i-1 start a new first-character bucket (sort_class):
+         * T[i] is loaded only there, otherwise a0 carries over from the previous head */
+        if (m0 > 0) { i = LD(L0, 0); if (i < 0) { i = -i - 1; fi = 1u; } }
+        if (m1 > 0) j = LD(L1, 0);
+        int32_t K1 = dc->K + 1, nq = (n + 2) / 3;
+        int useq = nq >= 4096 && m1 >= 96 && K1 <= 46340;
+        if (useq) {
+            /* locality probe: 4 windows of 64 consecutive sample heads spread over L1; a head
+             * is near if it lies within 48 text positions of one of the 32 heads before it.
+             * If many heads are near (texts whose rank order walks the text in a few
+             * interleaved streams, e.g. unary-like ones), the plain key loads already hit the
+             * cache: skip the records. */
+            int32_t near = 0;
+            for (int32_t t = 0; t < 4; t++) {
+                int32_t q0 = 32 + (m1 - 96) / 4 * t;
+                for (int32_t q = q0; q < q0 + 64; q++) {
+                    int32_t x = LD(L1, q);
+                    for (int32_t h = q - 32; h < q; h++) {
+                        int32_t e = x - LD(L1, h);
+                        if (e <= 48 && e >= -48) { near++; break; }
+                    }
+                }
+            }
+            if (near >= 64) useq = 0;
+        }
+        if (useq) {
+            /* Key records (large levels, where every key load of a head in rank order is a
+             * cache miss in T or rank): one sequential sweep packs, for each a < ceil(n/3),
+             * the keys of the three heads 3a, 3a+1, 3a+2 into adjacent words
+             *   Q[4a] = rank(3a+1), Q[4a+1] = T[3a+1], Q[4a+2] = rank(3a+2),
+             *   Q[4a+3] = T[3a+2] K1 + T[3a+3] (K1^2 fits in 31 bits)
+             * and a residue-2 head 3a+2 finds rank(3a+4) right after its record, in Q[4a+4]
+             * (the same rank indices the plain merge uses), so a head's keys share one or two
+             * cache lines instead of two or three scattered ones. */
+            int32_t w = 4;
+            int32_t *Q = sa_alloc(w * nq + 1, sizeof(int32_t));
+            {
+                int32_t rn = LD(rank, o0);
+                for (int32_t a = 0, b = 0; a < nq; a++, b += w) {
+                    int32_t r1 = rn; rn = LD(rank, o0 + a + 1);
+                    int32_t t1 = LD(T, 3 * a + 1), t2 = LD(T, 3 * a + 2), t3 = LD(T, 3 * a + 3);
+                    ST(Q, b, r1); ST(Q, b + 1, t1); ST(Q, b + 2, LD(rank, o1 + a));
+                    ST(Q, b + 3, t2 * K1 + t3);
+                }
+                ST(Q, w * nq, rn);
+            }
+            while (p0 < m0 && p1 < m1) {
+                if (fi & 1u) { a0 = LD(T, i); fi &= ~1u; }
+                int32_t qi = w * (i / 3), qj = w * (j / 3);
+                int less;
+                if (j % 3 == 1) {
+                    if (!(fj & 1u)) { b0 = LD(Q, qj + 1); fj |= 1u; }
+                    if (b0 != a0) less = b0 < a0;
+                    else {
+                        if (!(fj & 4u)) { rj = LD(Q, qj + 2); fj |= 4u; }
+                        if (!(fi & 4u)) { r1 = LD(Q, qi); fi |= 4u; }
+                        less = rj < r1;
+                    }
+                } else {
+                    if (!(fj & 1u)) { int32_t x = LD(Q, qj + 3); b0 = x / K1; b1 = x % K1; fj |= 1u; }
+                    if (b0 != a0) less = b0 < a0;
+                    else {
+                        if (!(fi & 2u)) { a1 = LD(Q, qi + 1); fi |= 2u; }
+                        if (b1 != a1) less = b1 < a1;
+                        else {
+                            if (!(fj & 4u)) { rj = LD(Q, qj + 4); fj |= 4u; }
+                            if (!(fi & 8u)) { r2 = LD(Q, qi + 2); fi |= 8u; }
+                            less = rj < r2;
+                        }
+                    }
+                }
+                if (less) {
+                    ST(SA, k, j); k++; p1++; fj = 0;
+                    if (p1 < m1) j = LD(L1, p1);
+                } else {
+                    ST(SA, k, i); k++; p0++; fi = 0;
+                    if (p0 < m0) { i = LD(L0, p0); if (i < 0) { i = -i - 1; fi = 1u; } }
+                }
+            }
+            sa_free(Q);
+        }
+        while (p0 < m0 && p1 < m1) {
+            if (fi & 1u) { a0 = LD(T, i); fi &= ~1u; }
+            if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
+            } else {
+                if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) { i = LD(L0, p0); if (i < 0) { i = -i - 1; fi = 1u; } }
+            }
+        }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) { i = LD(L0, p0); if (i < 0) i = -i - 1; } }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has <= 3 (T[i+1], rank(i+1), rank(i+2)) plus T[i] (see below), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        /* T[i] of a class-0 head is loaded only at a tagged entry (the first of its
+         * first-character bucket), so at most min(n0, K) times in total */
+        double K = dc->K, t0 = K < n0 ? K : n0;
+        /* key records: the merge then loads at most as many keys as the plain one (a
+         * residue-2 sample head 2 or 3 as before) */
+        /* locality probe (n0 >= 4096): <= 256 * 33 loads; records (K + 1 <= 46340): 2 + 9 n0 to build (5 loads,
+         * 4 stores per record) */
+        double qb = (n0 >= 4096.0 && K + 1.0 <= 46340.0) ? 8450.0 + 9.0 * n0 : 0.0;
+        return 6.0 + 2.0 * n + 3.0 * n0 + t0 + 2.0 * n1 + 3.0 * n2 + qb;
+    }
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK

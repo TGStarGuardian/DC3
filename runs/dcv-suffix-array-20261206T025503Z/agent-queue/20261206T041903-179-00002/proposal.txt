@@ -1,0 +1,212 @@
+In DC3's sort_class for residue class 0 at deep recursion levels the alphabet is huge (K+1 > 65536 names, close to n), so the single counting pass by T[i] scatters into a K1-entry histogram and K1 output regions, far beyond the 64 KiB cache: about 4 misses per class-0 element (histogram increment, cursor, scattered output, plus the unavoidable T[i] gather). The change replaces it, only when K+1 > 65536, by an LSD radix sort on P digits of base b (least P, then least b with b^P >= K+1 and b <= 4096; P = 2 for every K+1 <= 16.7M): all P digit histograms come from one sequential sweep over the class, the first pass is still fused with the rank-order scan of S (short suffixes first) and writes records (i, T[i]) so later passes read digits sequentially, and the last pass writes positions to out; each pass touches only b cursors and b output streams. Smaller alphabets keep the old single pass (the 65536 threshold was tuned: 4096 gave 129.51, 32768 gave 129.18, 131072 gave 129.35). Measured with the official formula (ops geomean over 18 files + 6 x misses geomean over the 9 1M files): before 70.20 ops + 10.11 misses/char = cost 130.85; after 70.77 ops + 9.72 misses/char = cost 129.09. On the 1M files: english 169.62 -> 164.81, sources 166.48 -> 162.46, repetitive 176.33 -> 173.11, proteins 124.37 -> 121.95, rand256 102.78 -> 99.39, dna 136.63 -> 134.13, rand4 115.81 -> 114.17, fibonacci and unary unchanged. Claimed bound of sort_class (only this kernel changed; r = 0 with K+1 > 65536): 1 + 3Pb + nR + m0(8P - 1), with m0 = ceil(n/3). That is 1 load of last, 3 per bucket over P b buckets (zero and prefix sums), 1 + 2P per element for the histograms, 1 load per S entry, 5 per element in the first pass, 6 per element in each middle pass and 5 per element in the last. The worst measured ratio is 1.00 with no violations on the 1M and 16M files. The other branches and kernels are unchanged, and peak memory stays at 23.9 B/char.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    if (v == 3) {
+        /* DC3 as in Kärkkäinen-Sanders: the sample classes 1 and 2 are not split. Class 1's
+         * list holds the whole sample (residues 1 and 2, positions < n) in rank order, which
+         * is S itself; class 2 is left empty, and merge does a two-way merge of class 0
+         * against the merged sample. Class 0 (d = 1) takes one counting pass on T[i] whose
+         * histogram comes straight from the text and whose distribution is fused with the
+         * scan of S (rank order of i + 1, short suffixes first), writing straight to out. */
+        int32_t m = 0;
+        if (r == 2) return 0;
+        if (r == 1) {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j < n) { ST(out, m, j); m++; }
+            }
+            return m;
+        }
+        int32_t K1 = K + 1;
+        int32_t last1 = LD(dc->last, 0);                 /* block 0 is residue 1 */
+        int32_t SCB = 4096;
+        if (K1 > 65536) {
+            /* Large alphabet (deep levels, names nearly distinct): one counting pass over K1
+             * buckets scatters into K1 histogram entries and K1 output regions, far more than
+             * the cache holds, so nearly every access misses. Instead LSD radix sort on P
+             * digits of base b <= SCB (b^P >= K1): every pass touches at most b cursors and
+             * b output regions, which stay in cache. The first pass is fused with the scan
+             * of S (rank order of i + 1, short suffixes first) and writes records (i, T[i]),
+             * so the later passes read their digits sequentially; the last pass writes
+             * positions to out. All P histograms come from one sweep over the class. */
+            int32_t P = 2, b = 2;
+            for (;;) {
+                b = 2;
+                for (;;) {                               /* least b with b^P >= K1 */
+                    int32_t pr = 1, t = 0;
+                    for (; t < P; t++) { if (pr > (K1 - 1) / b) break; pr *= b; }
+                    if (t < P || pr >= K1) break;
+                    b++;
+                }
+                if (b <= SCB) break;
+                P++;
+            }
+            int32_t *cnt = sa_alloc(P * b, sizeof(int32_t));
+            for (int32_t c = 0; c < P * b; c++) ST(cnt, c, 0);
+            for (int32_t i = 0; i < n; i += 3) {
+                int32_t c = LD(T, i);
+                for (int32_t t = 0; t < P; t++) { int32_t x = t * b + c % b; ST(cnt, x, LD(cnt, x) + 1); c /= b; }
+            }
+            for (int32_t t = 0; t < P; t++) {
+                int32_t sum = 0;
+                for (int32_t c = t * b; c < (t + 1) * b; c++) { int32_t x = LD(cnt, c); ST(cnt, c, sum); sum += x; }
+            }
+            int32_t m0 = (n + 2) / 3;
+            int32_t *A = sa_alloc(2 * m0, sizeof(int32_t));
+            int32_t *Bf = P > 2 ? sa_alloc(2 * m0, sizeof(int32_t)) : 0;
+            {
+                int32_t i0 = last1 < 0 ? 0 : (last1 + 2) / 3 * 3;   /* i + 1 > last1 */
+                for (int32_t i = i0; i < n; i += 3) {
+                    int32_t c = LD(T, i), x = c % b, p = LD(cnt, x);
+                    ST(cnt, x, p + 1); ST(A, 2 * p, i); ST(A, 2 * p + 1, c); m++;
+                }
+                for (int32_t q = 0; q < nR; q++) {
+                    int32_t j = LD(S, q);
+                    if (j % 3 == 1 && j - 1 < n) {
+                        int32_t i = j - 1;
+                        int32_t c = LD(T, i), x = c % b, p = LD(cnt, x);
+                        ST(cnt, x, p + 1); ST(A, 2 * p, i); ST(A, 2 * p + 1, c); m++;
+                    }
+                }
+            }
+            int32_t *src = A, *dst = Bf, div = 1;
+            for (int32_t t = 1; t < P; t++) {
+                div *= b;
+                int32_t base = t * b;
+                if (t + 1 < P) {
+                    for (int32_t q = 0; q < m; q++) {
+                        int32_t i = LD(src, 2 * q), c = LD(src, 2 * q + 1);
+                        int32_t x = base + c / div % b, p = LD(cnt, x);
+                        ST(cnt, x, p + 1); ST(dst, 2 * p, i); ST(dst, 2 * p + 1, c);
+                    }
+                    int32_t *tt = src; src = dst; dst = tt;
+                } else {
+                    for (int32_t q = 0; q < m; q++) {
+                        int32_t i = LD(src, 2 * q), c = LD(src, 2 * q + 1);
+                        int32_t x = base + c / div % b, p = LD(cnt, x);
+                        ST(cnt, x, p + 1); ST(out, p, i);
+                    }
+                }
+            }
+            sa_free(Bf);
+            sa_free(A);
+            sa_free(cnt);
+            return m;
+        }
+        int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
+        for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
+        for (int32_t i = 0; i < n; i += 3) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
+        { int32_t sum = 0;
+          for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+        for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+            int32_t c = LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(out, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % 3 == 1 && j - 1 < n) {
+                int32_t i = j - 1;
+                int32_t c = LD(T, i), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(out, p, i); m++;
+            }
+        }
+        sa_free(cnt);
+        return m;
+    }
+    int32_t K1 = K + 1;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    if (d == 0) {
+        /* residue in the cover: the class is the sample of residue r in rank order */
+        for (int32_t i = r; i < n; i += v) if (i > last) { ST(out, m, i); m++; }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j < n) { ST(out, m, j); m++; }
+        }
+        return m;
+    }
+    /* d >= 1: the class is all i = r, r+v, ... < n. All d digit histograms come from one
+     * sweep over the class positions (no list loads), and the first radix pass (digit d-1)
+     * is fused with the gather: it distributes straight from the scan of S (rank order of
+     * i + d, short suffixes first), so the gathered list is never stored. The parity of d
+     * decides where the first pass writes, so the last pass lands in out (no copy back). */
+    int32_t *cnt = sa_alloc(d * K1, sizeof(int32_t));
+    for (int32_t c = 0; c < d * K1; c++) ST(cnt, c, 0);
+    for (int32_t i = r; i < n; i += v)
+        for (int32_t l = 0; l < d; l++) { int32_t c = l * K1 + LD(T, i + l); ST(cnt, c, LD(cnt, c) + 1); }
+    for (int32_t l = 0; l < d; l++) {
+        int32_t sum = 0;
+        for (int32_t c = l * K1; c < (l + 1) * K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+    }
+    int32_t *dst = (d & 1) ? out : tmp, *other = (d & 1) ? tmp : out;
+    {
+        int32_t base = (d - 1) * K1, ld = d - 1;
+        for (int32_t i = r; i < n; i += v) if (i + d > last) {
+            int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - d < n && j - d >= 0) {
+                int32_t i = j - d;
+                int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(dst, p, i); m++;
+            }
+        }
+    }
+    int32_t *src = dst; dst = other;
+    for (int32_t l = d - 2; l >= 0; l--) {
+        int32_t base = l * K1;
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t c = base + LD(T, i + l), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    if (dc->v == 3) {
+        /* r = 2: nothing. r = 1: 1 load per S entry, 1 store per sample position < n.
+         * r = 0 (m0 = ceil(n/3) elements): 1 load of last; 3 per bucket (zero, prefix sums);
+         * histogram 3 per element; 1 load per S entry; distribution 4 per element. */
+        double m0 = (double)((dc->n + 2) / 3);
+        if (r == 2) return 1.0;
+        if (r == 1) return 2.0 * nR;
+        if (K + 1.0 > 65536.0) {
+            /* K+1 > 65536: LSD on P digits of base b (least P with least b, b^P >= K+1, b <= 4096):
+             * 1 load of last; zero + prefix sums 3 per bucket (P b buckets); histogram
+             * 1 + 2P per element; 1 load per S entry; first pass 5 per element (T, cursor
+             * load and store, record of 2); middle passes 6; last pass 5. */
+            double K1 = K + 1.0, P = 2.0, b = 2.0;
+            for (;;) {
+                b = 2.0;
+                for (;;) {
+                    double pr = 1.0;
+                    for (double t = 0; t < P; t++) pr *= b;
+                    if (pr >= K1) break;
+                    b += 1.0;
+                }
+                if (b <= 4096.0) break;
+                P += 1.0;
+            }
+            return 1.0 + 3.0 * P * b + nR + m0 * (8.0 * P - 1.0);
+        }
+        return 1.0 + 3.0 * (K + 1.0) + nR + 7.0 * m0;
+    }
+    double m = (dc->n - r + v - 1) / v + 1.0;
+    double d = dc->dr[r];
+    /* 3 setup loads, 1 load per S entry; d == 0: 1 store per output.
+     * d >= 1: zero + prefix sums 3 per bucket per digit; histogram 3 per element per digit;
+     * fused first pass 4 per element; each later pass 5 per element. */
+    if (d == 0) return 3.0 + nR + m;
+    return 3.0 + nR + 3.0 * d * (K + 1.0) + m * (3.0 * d + 4.0 + 5.0 * (d - 1.0));
+>>>>>>> BLOCK
