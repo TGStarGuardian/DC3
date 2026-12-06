@@ -1,0 +1,73 @@
+Restructure sort_class for classes with d >= 1 (in DC3, residue 0): the class members are exactly i = r, r+v, ... < n, so every radix histogram is taken by scanning the text directly (1 text load + 2 count ops per member, no list loads), and the first LSD pass (character d-1) is fused with building the initial order: short suffixes (i + d > last) and then the rank order of i + d read off S are placed straight into their count buckets, so the intermediate list (m stores), the separate list read of that pass, and the copy back after an odd number of passes (the parity of d now picks the first target) all disappear. Classes with d = 0 are unchanged. Measured on the 1M dev files: geometric mean 100.49 -> 96.33 ops/char (sort_class e.g. english 22.1 -> 17.3, rand256 13.1 -> 10.3), all correctness checks pass. Claimed bound of sort_class (with m = (n - r + v - 1)/v + 1 >= class size): d = 0: 4 + nR + m; d >= 1: 4 + nR + d*(3(K+1) + 8m), against the exact count 3 + nR + 3d(K+1) + 3dm + 4m + 5(d-1)m; worst measured ratio about 1.00 (no violations). No other kernel or bound changed.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    if (d == 0) {
+        for (int32_t i = r; i < n; i += v) if (i + d > last) { ST(out, m, i); m++; }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - d < n && j - d >= 0) { ST(out, m, j - d); m++; }
+        }
+        return m;
+    }
+    /* LSD passes over characters d-1 .. 0. The class members are exactly the i = r, r+v, ...
+     * below n, so each histogram is a direct scan of the text (no list loads). The first
+     * pass (character d-1) is fused with building the initial order: short suffixes
+     * (i + d > last) first, then the rank order of i + d read off S, each placed straight
+     * into its bucket. The parity of d picks the first target so the result ends in out. */
+    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
+    int32_t *dst = (d & 1) ? out : tmp, *src = (d & 1) ? tmp : out;
+    for (int32_t l = d - 1; l >= 0; l--) {
+        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
+        for (int32_t i = r; i < n; i += v) { int32_t c = LD(T, i + l); ST(cnt, c, LD(cnt, c) + 1); }
+        int32_t sum = 0;
+        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        if (l == d - 1) {
+            for (int32_t i = r; i < n; i += v) if (i + d > last) {
+                int32_t c = LD(T, i + l);
+                int32_t p = LD(cnt, c);
+                ST(cnt, c, p + 1);
+                ST(dst, p, i);
+                m++;
+            }
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j % v == s && j - d < n && j - d >= 0) {
+                    int32_t i = j - d;
+                    int32_t c = LD(T, i + l);
+                    int32_t p = LD(cnt, c);
+                    ST(cnt, c, p + 1);
+                    ST(dst, p, i);
+                    m++;
+                }
+            }
+        } else {
+            for (int32_t q = 0; q < m; q++) {
+                int32_t i = LD(src, q);
+                int32_t c = LD(T, i + l);
+                int32_t p = LD(cnt, c);
+                ST(cnt, c, p + 1);
+                ST(dst, p, i);
+            }
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    double m = (dc->n - r + v - 1) / v + 1.0;   /* >= number of class members */
+    double d = dc->dr[r];
+    /* 4 setup loads + nR loads of S + (d == 0) m stores; per pass: 3(K+1) for init and
+     * prefix sums, 3m for the text-scan histogram, and <= 5m to distribute (4m in the
+     * fused first pass) */
+    if (d == 0) return 4.0 + nR + m;
+    return 4.0 + nR + d * (3.0 * (K + 1.0) + 8.0 * m);
+>>>>>>> BLOCK

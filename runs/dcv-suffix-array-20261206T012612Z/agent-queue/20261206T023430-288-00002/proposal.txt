@@ -1,0 +1,100 @@
+Fused residue-class sort: sort_class no longer writes the class into `out`, re-scans it to count, distributes into tmp and copies back. Classes with d = 0 (DC3 classes 1 and 2) are just the short tail plus the rank-ordered filter of S (no radix work). For d >= 1 the collection scan over S writes into the buffer chosen by the parity of d, so the last LSD pass lands in `out` with no copy back, and it counts all d character histograms during that same scan, so the passes need no separate counting scan. For d = 1 (DC3 class 0), when (n/v + 1)(K+1) fits in 32 bits, the collected entry is the packed key (i/v)(K+1) + T[i]; the single distribution pass then decodes i and the character without loading the text. The cost drops from about 12 to 8 ops per class-0 element. Geometric mean ops/char on the 1M dev files falls from 85.22 to 82.11: rand256 60.69 -> 58.69, english 110.13 -> 106.87, unary 86.32 -> 82.34. Only sort_class changed. Its new claimed bound is 3 + nR + m + d(8m + 3(K+1)), with m = (n - r + v - 1)/v + 1 >= the class size. That covers 3 setup loads, nR loads of S, 1 store per collected element, and for d >= 1 the 3d count ops per element, the d(K+1) inits, the 2d(K+1) prefix ops and the d distribution passes of 5 ops each. The packed path costs 3 + nR + 8m + 3(K+1), which is within the bound. The worst measured ratio is 1.00, from the tight d = 0 classes.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t K1 = K + 1;
+    int32_t m = 0;
+    if (d == 0) {
+        /* the class is part of the sample: its positions in rank order */
+        for (int32_t i = r; i < n; i += v) if (i > last) { ST(out, m, i); m++; }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j < n) { ST(out, m, j); m++; }
+        }
+        return m;
+    }
+    /* d >= 1: collect (short suffixes first, then rank order of i + d) into the buffer
+     * that makes the d LSD passes end in out, counting all d character histograms on the
+     * way, so no pass needs a separate counting scan and there is no copy back. */
+    uint32_t uK1 = (uint32_t)K1;
+    if (d == 1 && (uint32_t)(n / v) + 1u <= 0xFFFFFFFFu / uK1) {
+        /* one pass: collect into tmp the packed key (i / v) * K1 + T[i] (i = r mod v is
+         * implied), so the distribution pass needs no text load. */
+        int32_t *pk = tmp;
+        int32_t *c1 = sa_alloc(K1, sizeof(int32_t));
+        for (int32_t c = 0; c < K1; c++) ST(c1, c, 0);
+        for (int32_t i = r; i < n; i += v) if (i + 1 > last) {
+            int32_t c = LD(T, i);
+            ST(pk, m, (int32_t)((uint32_t)(i / v) * uK1 + (uint32_t)c)); m++;
+            ST(c1, c, LD(c1, c) + 1);
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - 1 < n && j - 1 >= 0) {
+                int32_t i = j - 1;
+                int32_t c = LD(T, i);
+                ST(pk, m, (int32_t)((uint32_t)(i / v) * uK1 + (uint32_t)c)); m++;
+                ST(c1, c, LD(c1, c) + 1);
+            }
+        }
+        {   int32_t sum = 0;
+            for (int32_t c = 0; c < K1; c++) { int32_t t = LD(c1, c); ST(c1, c, sum); sum += t; }
+        }
+        for (int32_t q = 0; q < m; q++) {
+            uint32_t x = (uint32_t)LD(pk, q);
+            int32_t c = (int32_t)(x % uK1);
+            int32_t i = (int32_t)(x / uK1) * v + r;
+            int32_t p = LD(c1, c);
+            ST(c1, c, p + 1);
+            ST(out, p, i);
+        }
+        sa_free(c1);
+        return m;
+    }
+    int32_t *cnt = sa_alloc((int32_t)d * K1, sizeof(int32_t));
+    for (int32_t c = 0; c < d * K1; c++) ST(cnt, c, 0);
+    int32_t *src = (d & 1) ? tmp : out, *dst = (d & 1) ? out : tmp;
+    for (int32_t i = r; i < n; i += v) if (i + d > last) {
+        ST(src, m, i); m++;
+        for (int32_t l = 0; l < d; l++) { int32_t x = l * K1 + LD(T, i + l); ST(cnt, x, LD(cnt, x) + 1); }
+    }
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t j = LD(S, q);
+        if (j % v == s && j - d < n && j - d >= 0) {
+            int32_t i = j - d;
+            ST(src, m, i); m++;
+            for (int32_t l = 0; l < d; l++) { int32_t x = l * K1 + LD(T, i + l); ST(cnt, x, LD(cnt, x) + 1); }
+        }
+    }
+    for (int32_t l = 0; l < d; l++) {
+        int32_t sum = 0, base = l * K1;
+        for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, base + c); ST(cnt, base + c, sum); sum += t; }
+    }
+    for (int32_t l = d - 1; l >= 0; l--) {
+        int32_t base = l * K1;
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = base + LD(T, i + l);
+            int32_t p = LD(cnt, x);
+            ST(cnt, x, p + 1);
+            ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    double m = (dc->n - r + v - 1) / v + 1.0;   /* >= class size */
+    double d = dc->dr[r];
+    /* 3 setup loads; nR loads of S; 1 store per element when collected;
+     * d > 0: 3d per element (T load + count ld/st per character), d(K+1) inits and
+     * 2d(K+1) prefix-sum ops, then d passes of 5 ops per element. */
+    return 3.0 + nR + m + d * (8.0 * m + 3.0 * (K + 1.0));
+>>>>>>> BLOCK

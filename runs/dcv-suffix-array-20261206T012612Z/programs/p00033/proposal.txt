@@ -1,0 +1,58 @@
+Cheaper DC3 naming (name_sample, v == 3 path): the R offsets of residues 1 and 2 are loaded once (4 setup loads) instead of calling ridx (2 loads) per element, and the previous tuple's characters are kept in locals with lazy-load flag bits, so each character of each tuple is loaded at most once (current tuple's characters are loaded only as far as the comparison goes, the previous tuple's only if not already in hand), instead of re-reading both tuples (up to 2v loads) per element. name_sample falls from ~9-20 to ~5-10 ops/char; total 1M geometric mean 93.58 -> 86.18 ops/char (e.g. english 111.73 -> 103.79, rand256 63.10 -> 58.56, unary 110.22 -> 100.28); all 1M files and 300 random texts correct. Claimed bound for name_sample with v = 3: 4 + 5*nR (per element 1 S load + 1 store + at most 3 character loads; worst measured ratio 1.00, i.e. tight); the v != 3 path and its bound nR*(1+2v+3) are unchanged. No other kernel changed.
+
+<<<<<<< BLOCK name_sample
+    const int32_t *T = dc->T;
+    int32_t nR = dc->nR, v = dc->v;
+    if (v == 3) {
+        /* DC3: the R offsets of residues 1 and 2 are loaded once (no ridx per element), and
+         * the previous tuple's characters stay in locals. A character is loaded only when a
+         * comparison needs it (flag bits), so each character of each tuple is loaded at most
+         * once: tuples in sorted order share prefixes, so the previous tuple's characters are
+         * mostly already in hand. */
+        int32_t o1 = LD(dc->off, LD(dc->blk, 1)), o2 = LD(dc->off, LD(dc->blk, 2));
+        int32_t name = 0;
+        int32_t pi = 0, p0 = 0, p1 = 0, p2 = 0; uint32_t pf = 0;   /* previous tuple */
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(S, q);
+            int32_t c0 = 0, c1 = 0, c2 = 0; uint32_t cf = 0;
+            int diff = 1;
+            if (q > 0) {
+                c0 = LD(T, i); cf = 1u;
+                if (!(pf & 1u)) { p0 = LD(T, pi); pf |= 1u; }
+                if (c0 == p0) {
+                    c1 = LD(T, i + 1); cf |= 2u;
+                    if (!(pf & 2u)) { p1 = LD(T, pi + 1); pf |= 2u; }
+                    if (c1 == p1) {
+                        c2 = LD(T, i + 2); cf |= 4u;
+                        if (!(pf & 4u)) { p2 = LD(T, pi + 2); pf |= 4u; }
+                        diff = c2 != p2;
+                    }
+                }
+            }
+            if (diff) name++;
+            int32_t rm = i % 3;
+            ST(R, (rm == 1 ? o1 : o2) + i / 3, name);
+            pi = i; p0 = c0; p1 = c1; p2 = c2; pf = cf;
+        }
+        return name;
+    }
+    int32_t name = 0, prev = -1;
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t i = LD(S, q);
+        int diff = (prev < 0);
+        for (int32_t l = 0; l < v && !diff; l++) diff = LD(T, i + l) != LD(T, prev + l);
+        if (diff) name++;
+        ST(R, ridx(dc, i), name);
+        prev = i;
+    }
+    return name;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_name_sample
+    double nR = dc->nR, v = dc->v;
+    if (dc->v == 3) {
+        /* 4 setup loads; per element 1 S load + 1 store; each of the 3 characters of each
+         * tuple is loaded at most once (as current or, lazily, as previous tuple) */
+        return 4.0 + nR * (2.0 + 3.0);
+    }
+    return nR * (1.0 + 2.0 * v + 3.0);
+>>>>>>> BLOCK

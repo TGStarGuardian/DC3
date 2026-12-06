@@ -1,0 +1,175 @@
+Kärkkäinen-Sanders two-way merge for DC3: instead of splitting the sample into residue classes 1 and 2 and doing a three-way merge, sort_class for r = 1 copies the whole sample (positions < n) in rank order straight from S, r = 2 returns an empty class, and r = 0 (d = 1) is sorted by a single counting pass whose histogram is taken directly from T[0], T[3], ... and whose distribution is fused with the scan of S (short suffixes first, then rank order of i + 1), writing directly to out with no gather list and no copy back. merge then does a two-way merge of class 0 against the merged sample with lazily loaded keys (each key loaded at most once per head) and copies the remaining list once the other is exhausted. Measured geometric mean on the 1M dev files: 86.18 -> 79.00 ops/char (sort_class about 17-22 -> 9-15, merge about 7-17 -> 7-15 ops/char); correctness ok on 300 random texts and the dev files. Claimed bounds (v = 3; the v != 3 bounds are unchanged): sort_class r = 2: 1; r = 1: 2 nR; r = 0: 1 + 3(K+1) + nR + 7 ceil(n/3) (exact worst case: 1 load of last, zero + prefix sums 3 per bucket, histogram 3 per class element, 1 load per S entry, 4 per distributed element); merge: 6 + 2n + 4 n0 + 2 n1 + 3 n2 with n0 = ceil(n/3), n1 = floor((n+1)/3), n2 = floor(n/3) (6 setup loads, one store and at most one list load per output, at most 4 / 2 / 3 key loads per class-0 / residue-1 / residue-2 head). Measured claim ratios: sort_class 1.00, merge 0.94-1.00.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    if (v == 3) {
+        /* DC3 as in Kärkkäinen-Sanders: the sample classes 1 and 2 are not split. Class 1's
+         * list holds the whole sample (residues 1 and 2, positions < n) in rank order, which
+         * is S itself; class 2 is left empty, and merge does a two-way merge of class 0
+         * against the merged sample. Class 0 (d = 1) takes one counting pass on T[i] whose
+         * histogram comes straight from the text and whose distribution is fused with the
+         * scan of S (rank order of i + 1, short suffixes first), writing straight to out. */
+        int32_t m = 0;
+        if (r == 2) return 0;
+        if (r == 1) {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j < n) { ST(out, m, j); m++; }
+            }
+            return m;
+        }
+        int32_t K1 = K + 1;
+        int32_t last1 = LD(dc->last, 0);                 /* block 0 is residue 1 */
+        int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
+        for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
+        for (int32_t i = 0; i < n; i += 3) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
+        { int32_t sum = 0;
+          for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+        for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+            int32_t c = LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(out, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % 3 == 1 && j - 1 < n) {
+                int32_t i = j - 1;
+                int32_t c = LD(T, i), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(out, p, i); m++;
+            }
+        }
+        sa_free(cnt);
+        return m;
+    }
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    /* suffixes shorter than d: their first d characters decide, so they go first */
+    for (int32_t i = r; i < n; i += v) if (i + d > last) { ST(out, m, i); m++; }
+    /* the rest in the rank order of i + d */
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t j = LD(S, q);
+        if (j % v == s && j - d < n && j - d >= 0) { ST(out, m, j - d); m++; }
+    }
+    if (d == 0) return m;
+    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
+    int32_t *src = out, *dst = tmp;
+    for (int32_t l = d - 1; l >= 0; l--) {
+        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
+        for (int32_t q = 0; q < m; q++) { int32_t c = LD(T, LD(src, q) + l); ST(cnt, c, LD(cnt, c) + 1); }
+        int32_t sum = 0;
+        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t c = LD(T, i + l);
+            int32_t p = LD(cnt, c);
+            ST(cnt, c, p + 1);
+            ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    if (src != out) for (int32_t q = 0; q < m; q++) ST(out, q, LD(src, q));
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    if (dc->v == 3) {
+        /* r = 2: nothing. r = 1: 1 load per S entry, 1 store per sample position < n.
+         * r = 0 (m0 = ceil(n/3) elements): 1 load of last; 3 per bucket (zero, prefix sums);
+         * histogram 3 per element; 1 load per S entry; distribution 4 per element. */
+        double m0 = (double)((dc->n + 2) / 3);
+        if (r == 2) return 1.0;
+        if (r == 1) return 2.0 * nR;
+        return 1.0 + 3.0 * (K + 1.0) + nR + 7.0 * m0;
+    }
+    double m = (dc->n - r + v - 1) / v + 1.0;
+    double d = dc->dr[r];
+    return 4.0 + 2.0 * m + 2.0 * nR + d * (9.0 * m + 3.0 * (K + 1.0)) + 2.0 * m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK merge
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v;
+    if (v == 3) {
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
+        int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        if (m0 > 0) i = LD(L0, 0);
+        if (m1 > 0) j = LD(L1, 0);
+        while (p0 < m0 && p1 < m1) {
+            if (!(fi & 1u)) { a0 = LD(T, i); fi |= 1u; }
+            if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
+            } else {
+                if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) i = LD(L0, p0);
+            }
+        }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) i = LD(L0, p0); }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
+        return;
+    }
+    int32_t *pos = sa_alloc(v, sizeof(int32_t));
+    for (int32_t r = 0; r < v; r++) ST(pos, r, 0);
+    for (int32_t k = 0; k < n; k++) {
+        int32_t best = -1, bi = 0;
+        for (int32_t r = 0; r < v; r++) {
+            int32_t p = LD(pos, r);
+            if (p >= LD(cnt, r)) continue;
+            int32_t i = LD(LD(lists, r), p);
+            if (best < 0) { best = r; bi = i; continue; }
+            int32_t l = LD(dc->dl, r * v + best);
+            int less = 0, t = 0;
+            for (; t < l; t++) {
+                int32_t a = LD(T, i + t), b = LD(T, bi + t);
+                if (a != b) { less = a < b; break; }
+            }
+            if (t == l) less = LD(rank, ridx(dc, i + l)) < LD(rank, ridx(dc, bi + l));
+            if (less) { best = r; bi = i; }
+        }
+        ST(SA, k, bi);
+        ST(pos, best, LD(pos, best) + 1);
+    }
+    sa_free(pos);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_merge
+    double n = dc->n, v = dc->v;
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has 4 (T[i], T[i+1], rank(i+1), rank(i+2)), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        return 6.0 + 2.0 * n + 4.0 * n0 + 2.0 * n1 + 3.0 * n2;
+    }
+    return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
+>>>>>>> BLOCK

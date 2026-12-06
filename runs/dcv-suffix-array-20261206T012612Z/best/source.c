@@ -120,171 +120,150 @@ static void base_case(const int32_t *T, int32_t n, int32_t K, int32_t *SA) {
 static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
 /* EVOLVE-BLOCK-START sort_sample */
     const int32_t *T = dc->T;
-    int32_t nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    /* sample positions are exactly the i in [0, imax] with (i mod v) in D */
+    uint32_t mask = 0;
+    for (int b = 0; b < nd; b++) mask |= 1u << LD(dc->D, b);
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t imax = lo + v - 1, jend = imax + v;   /* text scans read T[0..jend) */
     int32_t K1 = K + 1;
-    /* pack w characters into one radix digit while (K+1)^w buckets stay <= nR */
-    int32_t w = 1, B = K1;
-    while (w < v && B <= nR / K1) { B *= K1; w++; }
-    int32_t P = (v + w - 1) / w;                        /* number of passes */
-    if (v == 3 && P == 3) {
-        /* DC3 with one character per digit. The three digit multisets {T[i+l] : i sample}
-         * are unions of two residue classes of text positions: l = 2 takes residues 0, 1;
-         * l = 1 residues 2, 0; l = 0 residues 1, 2. So one sweep over T[1..n) with one
-         * histogram per residue (H0, H1, H2) gives all three pass histograms, and one sweep
-         * over the buckets turns them into the three bucket-start arrays in place.
-         * Corrections are free arithmetic: positions >= n hold 0 (counted by z_l), and
-         * position 1 (residue 1) is not in the l = 2 multiset. */
-        int32_t n = dc->n;
-        int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
-        int32_t tot = 3 * K1;
-        int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
-        for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
-        {
-            int32_t a = 1;
-            for (int32_t j = 1; j < n; j++) {
-                int32_t c = LD(T, j) + (a == 0 ? 0 : a == 1 ? K1 : 2 * K1);
-                ST(cnt, c, LD(cnt, c) + 1);
-                a++; if (a == 3) a = 0;
-            }
+    /* Radix digits are groups of g characters (key = base-(K+1) number), the largest g with
+     * (K+1)^g <= nR, so the count arrays never exceed nR entries per digit. P = passes. */
+    int32_t g = 1, Wg = K1, cap = nR;
+    while (g < v && Wg <= cap / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g;
+    int32_t sm = v - (P - 1) * g;                 /* size of the most significant group */
+    int32_t Wm = 1; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    int32_t Pg = 1; for (int32_t t = 1; t < g; t++) Pg *= K1;    /* K1^(g-1) */
+    int32_t Pm = Wm / K1;                                        /* K1^(sm-1) */
+    int32_t tot = (P - 1) * Wg + Wm;
+    if (v == 3 && g == 1) {
+        /* DC3 with single-character digits (large alphabet, i.e. recursion levels): the three
+         * digit histograms (T[i], T[i+1], T[i+2] over sample i, i mod 3 in {1,2}) are sums of
+         * two of the three per-residue character histograms H_r (text positions j < n with
+         * j mod 3 == r): digit l = H_{(1+l)%3} + H_{(2+l)%3}. One text scan with one counter
+         * update per position (3 ops/char) replaces 2 counter updates per (sample, digit)
+         * (4 ops/char). j = 0 belongs to no valid digit and j = 1 only to digit 0; text
+         * positions >= n are 0 and only fill bucket 0, whose size z_l is computed directly.
+         * Layout: cn[3c + l]; the H_r are turned into prefix sums in place. */
+        int32_t *cn = sa_alloc(3 * K1, sizeof(int32_t));
+        for (int32_t c = 0; c < 3 * K1; c++) ST(cn, c, 0);
+        int32_t t1 = n > 1 ? LD(T, 1) : -1;
+        { int32_t jm = 2;
+          for (int32_t j = 2; j < n; j++) {
+              int32_t x = 3 * LD(T, j) + jm;
+              ST(cn, x, LD(cn, x) + 1);
+              jm++; if (jm == 3) jm = 0;
+          } }
+        int32_t s0 = 0, s1 = 0, s2 = 0;     /* bucket-0 sizes: samples i with i + l >= n */
+        for (int32_t i = (n - 2 > 0 ? n - 2 : 0); i <= imax; i++) if (i % 3 != 0) {
+            if (i >= n) s0++;
+            if (i + 1 >= n) s1++;
+            s2++;
         }
-        int32_t z2 = 0, z1 = 0, z0 = 0;    /* sample i with i + l >= n */
-        for (int32_t i = last0; i >= 1; i -= 3) { if (i + 2 < n) break; z2++; if (i + 1 >= n) z1++; if (i >= n) z0++; }
-        for (int32_t i = last1; i >= 2; i -= 3) { if (i + 2 < n) break; z2++; if (i + 1 >= n) z1++; if (i >= n) z0++; }
-        int32_t t1 = LD(T, 1);
-        {
-            int32_t s2 = z2, s1 = z1, s0 = z0;
-            for (int32_t c = 1; c <= K; c++) {
-                int32_t h0 = LD(cnt, c), h1 = LD(cnt, K1 + c), h2 = LD(cnt, 2 * K1 + c);
-                ST(cnt, c, s2); ST(cnt, K1 + c, s1); ST(cnt, 2 * K1 + c, s0);
-                s2 += h0 + h1 - (c == t1); s1 += h2 + h0; s0 += h1 + h2;
-            }
+        for (int32_t c = 1; c < K1; c++) {
+            int32_t h0 = LD(cn, 3 * c), h1 = LD(cn, 3 * c + 1), h2 = LD(cn, 3 * c + 2);
+            ST(cn, 3 * c, s0); ST(cn, 3 * c + 1, s1); ST(cn, 3 * c + 2, s2);
+            s0 += h1 + h2 + (c == t1); s1 += h2 + h0; s2 += h0 + h1;
         }
-        /* pass l = 2 straight from the sample positions into S */
-        for (int32_t i = 1; i <= last0; i += 3) {
-            int32_t c = LD(T, i + 2), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(S, p, i);
-        }
-        for (int32_t i = 2; i <= last1; i += 3) {
-            int32_t c = LD(T, i + 2), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(S, p, i);
-        }
-        for (int32_t q = 0; q < nR; q++) {             /* l = 1: S -> tmp */
+        /* pass 1 (T[i+2]) -> S, pass 2 (T[i+1]) -> tmp, pass 3 (T[i]) -> S */
+        { int32_t im = 0;
+          for (int32_t i = 0; i <= imax; i++) {
+              if (im != 0) {
+                  int32_t x = 3 * LD(T, i + 2) + 2;
+                  int32_t p = LD(cn, x);
+                  ST(cn, x, p + 1);
+                  ST(S, p, i);
+              }
+              im++; if (im == 3) im = 0;
+          } }
+        for (int32_t q = 0; q < nR; q++) {
             int32_t i = LD(S, q);
-            int32_t c = K1 + LD(T, i + 1), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(tmp, p, i);
+            int32_t x = 3 * LD(T, i + 1) + 1;
+            int32_t p = LD(cn, x);
+            ST(cn, x, p + 1);
+            ST(tmp, p, i);
         }
-        for (int32_t q = 0; q < nR; q++) {             /* l = 0: tmp -> S */
+        for (int32_t q = 0; q < nR; q++) {
             int32_t i = LD(tmp, q);
-            int32_t c = 2 * K1 + LD(T, i), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(S, p, i);
+            int32_t x = 3 * LD(T, i);
+            int32_t p = LD(cn, x);
+            ST(cn, x, p + 1);
+            ST(S, p, i);
         }
-        sa_free(cnt);
+        sa_free(cn);
         return;
     }
-    if (v == 3) {
-        /* DC3 with P <= 2 passes (pass 0 takes T[i+2] if P == 2, the whole tuple if P == 1;
-         * pass 1 the pair T[i..i+2)). Both histograms come from one sliding-window sweep
-         * over the text, which loads each character once instead of once per tuple. */
-        int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
-        int32_t imax = last0 > last1 ? last0 : last1;
-        int32_t B0 = P == 1 ? B : K1;
-        int32_t tot = P == 1 ? B : K1 + B;
-        int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
-        for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
-        {
-            int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
-            for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
-                rho++; if (rho == 3) rho = 0;
-                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
-                if (P == 1) {
-                    int32_t x = (c0 * K1 + c1) * K1 + c2;
-                    ST(cnt, x, LD(cnt, x) + 1);
-                } else {
-                    ST(cnt, c2, LD(cnt, c2) + 1);
-                    int32_t x = K1 + c0 * K1 + c1;
+    int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+    for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+    /* group p (p = 0 least significant) covers characters [en_p - s_p, en_p), en_p = v - p*g;
+     * its key for sample i is the rolling window of size s_p ending at text position i+en_p-1 */
+    {
+        int32_t wg = 0, wm = 0, jm = 0;
+        for (int32_t j = 0; j < jend; j++) {
+            int32_t c = LD(T, j);
+            wg = (wg % Pg) * K1 + c;
+            wm = (wm % Pm) * K1 + c;
+            for (int32_t p = 0; p < P; p++) {
+                int32_t en = v - p * g;
+                int32_t i = j - en + 1;
+                if (i < 0 || i > imax) continue;
+                int32_t r = jm - en + 1; while (r < 0) r += v;
+                if ((mask >> r) & 1u) {
+                    int32_t x = p * Wg + (p == P - 1 ? wm : wg);
                     ST(cnt, x, LD(cnt, x) + 1);
                 }
             }
+            jm++; if (jm == v) jm = 0;
         }
-        {
-            int32_t sum = 0;
-            for (int32_t c = 0; c < B0; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
-            sum = 0;
-            for (int32_t c = B0; c < tot; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
-        }
-        if (P == 1) {
-            int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
-            for (int32_t i = 1; i <= imax; i++) {
-                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
-                rho++; if (rho == 3) rho = 0;
-                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
-                int32_t x = (c0 * K1 + c1) * K1 + c2;
-                int32_t p = LD(cnt, x);
-                ST(cnt, x, p + 1); ST(S, p, i);
-            }
-        } else {
-            for (int32_t i = 1; i <= last0; i += 3) {
-                int32_t c = LD(T, i + 2), p = LD(cnt, c);
-                ST(cnt, c, p + 1); ST(tmp, p, i);
-            }
-            for (int32_t i = 2; i <= last1; i += 3) {
-                int32_t c = LD(T, i + 2), p = LD(cnt, c);
-                ST(cnt, c, p + 1); ST(tmp, p, i);
-            }
-            for (int32_t q = 0; q < nR; q++) {
-                int32_t i = LD(tmp, q);
-                int32_t x = K1 + LD(T, i) * K1 + LD(T, i + 1);
-                int32_t p = LD(cnt, x);
-                ST(cnt, x, p + 1); ST(S, p, i);
-            }
-        }
-        sa_free(cnt);
-        return;
     }
-    int32_t *cnt = sa_alloc(B, sizeof(int32_t));
-    int32_t *src = S, *dst = (P & 1) ? S : tmp;        /* parity: the last pass lands in S */
-    int32_t hi = v;                                     /* group covers characters [lo, hi) */
-    for (int32_t p = 0; p < P; p++) {
-        int32_t g = (p == 0) ? v - (P - 1) * w : w;
-        int32_t lo = hi - g;
-        int32_t Bg = 1;
-        for (int32_t t = 0; t < g; t++) Bg *= K1;
-        for (int32_t c = 0; c < Bg; c++) ST(cnt, c, 0);
-        /* histogram straight from the sample positions (order does not matter) */
-        for (int b = 0; b < nd; b++) {
-            int32_t last = LD(dc->last, b);
-            for (int32_t i = LD(dc->D, b); i <= last; i += v) {
-                int32_t c = 0;
-                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
-                ST(cnt, c, LD(cnt, c) + 1);
-            }
-        }
-        int32_t sum = 0;
-        for (int32_t c = 0; c < Bg; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
-        if (p == 0) {
-            for (int b = 0; b < nd; b++) {
-                int32_t last = LD(dc->last, b);
-                for (int32_t i = LD(dc->D, b); i <= last; i += v) {
-                    int32_t c = 0;
-                    for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
-                    int32_t q = LD(cnt, c);
-                    ST(cnt, c, q + 1);
-                    ST(dst, q, i);
+    { int32_t sum = 0, p = 0, e = (P == 1 ? Wm : Wg);
+      for (int32_t c = 0; c < tot; c++) {
+          if (c == e) { sum = 0; p++; e += (p == P - 1 ? Wm : Wg); }
+          int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+    /* LSD passes; the parity of P decides where the first pass writes, so the result ends in S */
+    int32_t *dst = (P & 1) ? S : tmp, *src = (P & 1) ? tmp : S;
+    {   /* first pass (least significant group): enumerate the sample positions directly */
+        int32_t s0 = (P == 1 ? sm : g), P0 = (P == 1 ? Pm : Pg);
+        if (jend / s0 < nR) {     /* rolling window over the text: one load per text position */
+            int32_t w = 0, im = 0;
+            for (int32_t j = 0; j < v - 1; j++) { int32_t c = LD(T, j); w = (w % P0) * K1 + c; }
+            for (int32_t i = 0; i <= imax; i++) {
+                int32_t c = LD(T, i + v - 1);
+                w = (w % P0) * K1 + c;
+                if ((mask >> im) & 1u) {
+                    int32_t p = LD(cnt, w);
+                    ST(cnt, w, p + 1);
+                    ST(dst, p, i);
                 }
+                im++; if (im == v) im = 0;
             }
         } else {
-            for (int32_t q = 0; q < nR; q++) {
-                int32_t i = LD(src, q);
-                int32_t c = 0;
-                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
-                int32_t x = LD(cnt, c);
-                ST(cnt, c, x + 1);
-                ST(dst, x, i);
+            int32_t im = 0;
+            for (int32_t i = 0; i <= imax; i++) {
+                if ((mask >> im) & 1u) {
+                    int32_t x = 0;
+                    for (int32_t l = v - s0; l < v; l++) x = x * K1 + LD(T, i + l);
+                    int32_t p = LD(cnt, x);
+                    ST(cnt, x, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
             }
         }
-        src = dst; dst = (dst == S) ? tmp : S;
-        hi = lo;
+    }
+    for (int32_t p = 1; p < P; p++) {
+        int32_t *t = src; src = dst; dst = t;
+        int32_t en = v - p * g, st = en - (p == P - 1 ? sm : g), base = p * Wg;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = 0;
+            for (int32_t l = st; l < en; l++) x = x * K1 + LD(T, i + l);
+            x += base;
+            int32_t c = LD(cnt, x);
+            ST(cnt, x, c + 1);
+            ST(dst, c, i);
+        }
     }
     sa_free(cnt);
 /* EVOLVE-BLOCK-END */
@@ -293,30 +272,27 @@ static void sort_sample(const dc_t *dc, int32_t *S, int32_t *tmp) {
 /* Claimed upper bound on the operations of one sort_sample call (SA_NO_CLAIM if none). */
 static double bound_sort_sample(const dc_t *dc) {
 /* EVOLVE-BLOCK-START bound_sort_sample */
-    double nR = dc->nR, K1 = dc->K + 1.0, v = dc->v, nd = dc->nd;
-    double w = 1, B = K1;
-    while (w < v && B * K1 <= nR) { B *= K1; w++; }
-    double P = 1;
-    while (P * w < v) P++;
-    if (dc->v == 3 && P == 3) {
-        /* 2 last loads + 3K1 init + 3 per text position in [1, n) + 1 (T[1])
-         * + 6 per bucket 1..K + per sample 4 (pass l = 2) and 5 + 5 (later passes) */
-        double n = dc->n, K = dc->K;
-        return 3.0 + 3.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + 14.0 * nR;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v;
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t jend = lo + 2 * v - 1;
+    int32_t K1 = K + 1, g = 1, Wg = K1;
+    while (g < v && Wg <= nR / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g, sm = v - (P - 1) * g;
+    double Wm = 1.0; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    double tot = (P - 1.0) * Wg + Wm;
+    int32_t s0 = (P == 1 ? sm : g);
+    double R = nR;
+    if (v == 3 && g == 1) {
+        /* D loads; 3(K+1) zeroing stores; T[1]; scan of T[2..n): 3 per position;
+         * prefix sums 6 per bucket c >= 1; pass 1: 4 per sample; passes 2, 3: 5 per sample */
+        return dc->nd + 3.0 * K1 + 1.0 + 3.0 * n + 6.0 * K + 14.0 * R;
     }
-    if (dc->v == 3) {
-        /* P <= 2: 2 last loads; init, then 2 per bucket for prefix sums (tot buckets);
-         * sweep <= n + 3 text loads (sample positions are <= n + 1) and 2 per histogram per
-         * sample. P == 1: a second sweep, 3 per sample. P == 2: 4 per sample (pass 0) and
-         * 6 per sample (pass 1). */
-        double n = dc->n;
-        if (P == 1) return 2.0 + 3.0 * B + 2.0 * (n + 3.0) + 5.0 * nR;
-        return 2.0 + 3.0 * (K1 + B) + (n + 3.0) + 14.0 * nR;
-    }
-    double g0 = v - (P - 1) * w, B0 = 1;
-    for (double t = 0; t < g0; t++) B0 *= K1;
-    /* per element: count (w+2) and distribute (w+3, +1 for loading src after pass 1) per pass */
-    return nR * (2.0 * v + 5.0 * P + (P - 1.0)) + 3.0 * (B0 + (P - 1.0) * B) + 2.0 * nd * (P + 1.0);
+    /* D loads; init + prefix sums of the counts; histogram scan (one text load per position,
+     * 2 per (sample, digit)); first pass; later passes (src load, s_p text loads, 3) */
+    double b = dc->nd + 3.0 * tot + jend + 2.0 * P * R;
+    if (jend / s0 < nR) b += jend + 3.0 * R; else b += (s0 + 3.0) * R;
+    b += (P - 1.0) * (4.0 * R) + (v - s0) * R;
+    return b;
 /* EVOLVE-BLOCK-END */
 }
 
@@ -328,9 +304,10 @@ static int32_t name_sample(const dc_t *dc, const int32_t *S, int32_t *R) {
     const int32_t *T = dc->T;
     int32_t nR = dc->nR, v = dc->v;
     if (v == 3) {
-        /* DC3: R offsets of the two blocks in locals (no ridx), and the previous tuple's
-         * characters cached in locals. Characters are loaded lazily in order, so every
-         * character of every tuple is loaded at most once: <= 3 text loads per sample. */
+        /* DC3: block offsets in locals (no ridx); the previous tuple's characters are cached
+         * in locals and characters are loaded lazily in order, so every character of every
+         * tuple is loaded at most once (as current or as cached previous): <= 3 text loads
+         * per sample position. */
         int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
         int32_t name = 0, prev = 0, q0 = 0, q1 = 0, q2 = 0, kq = 0;
         for (int32_t q = 0; q < nR; q++) {
@@ -390,59 +367,73 @@ static int32_t sort_class(const dc_t *dc, int r, const int32_t *S, const int32_t
     (void)rank;
     const int32_t *T = dc->T;
     int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
-    int32_t K1 = K + 1;
+    if (v == 3) {
+        /* DC3 as in Kärkkäinen-Sanders: the sample classes 1 and 2 are not split. Class 1's
+         * list holds the whole sample (residues 1 and 2, positions < n) in rank order, which
+         * is S itself; class 2 is left empty, and merge does a two-way merge of class 0
+         * against the merged sample. Class 0 (d = 1) takes one counting pass on T[i] whose
+         * histogram comes straight from the text and whose distribution is fused with the
+         * scan of S (rank order of i + 1, short suffixes first), writing straight to out. */
+        int32_t m = 0;
+        if (r == 2) return 0;
+        if (r == 1) {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t j = LD(S, q);
+                if (j < n) { ST(out, m, j); m++; }
+            }
+            return m;
+        }
+        int32_t K1 = K + 1;
+        int32_t last1 = LD(dc->last, 0);                 /* block 0 is residue 1 */
+        int32_t *cnt = sa_alloc(K1, sizeof(int32_t));
+        for (int32_t c = 0; c < K1; c++) ST(cnt, c, 0);
+        for (int32_t i = 0; i < n; i += 3) { int32_t c = LD(T, i); ST(cnt, c, LD(cnt, c) + 1); }
+        { int32_t sum = 0;
+          for (int32_t c = 0; c < K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+        for (int32_t i = 0; i < n; i += 3) if (i + 1 > last1) {
+            int32_t c = LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(out, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % 3 == 1 && j - 1 < n) {
+                int32_t i = j - 1;
+                int32_t c = LD(T, i), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(out, p, i); m++;
+            }
+        }
+        sa_free(cnt);
+        return m;
+    }
     int32_t d = LD(dc->dr, r);
     int32_t s = (r + d) % v;
     int32_t last = LD(dc->last, LD(dc->blk, s));
     int32_t m = 0;
-    if (d == 0) {
-        /* residue in the cover: the class is the sample of residue r in rank order */
-        for (int32_t i = r; i < n; i += v) if (i > last) { ST(out, m, i); m++; }
-        for (int32_t q = 0; q < nR; q++) {
-            int32_t j = LD(S, q);
-            if (j % v == s && j < n) { ST(out, m, j); m++; }
-        }
-        return m;
+    /* suffixes shorter than d: their first d characters decide, so they go first */
+    for (int32_t i = r; i < n; i += v) if (i + d > last) { ST(out, m, i); m++; }
+    /* the rest in the rank order of i + d */
+    for (int32_t q = 0; q < nR; q++) {
+        int32_t j = LD(S, q);
+        if (j % v == s && j - d < n && j - d >= 0) { ST(out, m, j - d); m++; }
     }
-    /* d >= 1: the class is all i = r, r+v, ... < n. All d digit histograms come from one
-     * sweep over the class positions (no list loads), and the first radix pass (digit d-1)
-     * is fused with the gather: it distributes straight from the scan of S (rank order of
-     * i + d, short suffixes first), so the gathered list is never stored. The parity of d
-     * decides where the first pass writes, so the last pass lands in out (no copy back). */
-    int32_t *cnt = sa_alloc(d * K1, sizeof(int32_t));
-    for (int32_t c = 0; c < d * K1; c++) ST(cnt, c, 0);
-    for (int32_t i = r; i < n; i += v)
-        for (int32_t l = 0; l < d; l++) { int32_t c = l * K1 + LD(T, i + l); ST(cnt, c, LD(cnt, c) + 1); }
-    for (int32_t l = 0; l < d; l++) {
+    if (d == 0) return m;
+    int32_t *cnt = sa_alloc(K + 1, sizeof(int32_t));
+    int32_t *src = out, *dst = tmp;
+    for (int32_t l = d - 1; l >= 0; l--) {
+        for (int32_t c = 0; c <= K; c++) ST(cnt, c, 0);
+        for (int32_t q = 0; q < m; q++) { int32_t c = LD(T, LD(src, q) + l); ST(cnt, c, LD(cnt, c) + 1); }
         int32_t sum = 0;
-        for (int32_t c = l * K1; c < (l + 1) * K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
-    }
-    int32_t *dst = (d & 1) ? out : tmp, *other = (d & 1) ? tmp : out;
-    {
-        int32_t base = (d - 1) * K1, ld = d - 1;
-        for (int32_t i = r; i < n; i += v) if (i + d > last) {
-            int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(dst, p, i); m++;
-        }
-        for (int32_t q = 0; q < nR; q++) {
-            int32_t j = LD(S, q);
-            if (j % v == s && j - d < n && j - d >= 0) {
-                int32_t i = j - d;
-                int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
-                ST(cnt, c, p + 1); ST(dst, p, i); m++;
-            }
-        }
-    }
-    int32_t *src = dst; dst = other;
-    for (int32_t l = d - 2; l >= 0; l--) {
-        int32_t base = l * K1;
+        for (int32_t c = 0; c <= K; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
         for (int32_t q = 0; q < m; q++) {
             int32_t i = LD(src, q);
-            int32_t c = base + LD(T, i + l), p = LD(cnt, c);
-            ST(cnt, c, p + 1); ST(dst, p, i);
+            int32_t c = LD(T, i + l);
+            int32_t p = LD(cnt, c);
+            ST(cnt, c, p + 1);
+            ST(dst, p, i);
         }
         int32_t *t = src; src = dst; dst = t;
     }
+    if (src != out) for (int32_t q = 0; q < m; q++) ST(out, q, LD(src, q));
     sa_free(cnt);
     return m;
 /* EVOLVE-BLOCK-END */
@@ -451,13 +442,18 @@ static int32_t sort_class(const dc_t *dc, int r, const int32_t *S, const int32_t
 static double bound_sort_class(const dc_t *dc, int r) {
 /* EVOLVE-BLOCK-START bound_sort_class */
     double v = dc->v, nR = dc->nR, K = dc->K;
+    if (dc->v == 3) {
+        /* r = 2: nothing. r = 1: 1 load per S entry, 1 store per sample position < n.
+         * r = 0 (m0 = ceil(n/3) elements): 1 load of last; 3 per bucket (zero, prefix sums);
+         * histogram 3 per element; 1 load per S entry; distribution 4 per element. */
+        double m0 = (double)((dc->n + 2) / 3);
+        if (r == 2) return 1.0;
+        if (r == 1) return 2.0 * nR;
+        return 1.0 + 3.0 * (K + 1.0) + nR + 7.0 * m0;
+    }
     double m = (dc->n - r + v - 1) / v + 1.0;
     double d = dc->dr[r];
-    /* 3 setup loads, 1 load per S entry; d == 0: 1 store per output.
-     * d >= 1: zero + prefix sums 3 per bucket per digit; histogram 3 per element per digit;
-     * fused first pass 4 per element; each later pass 5 per element. */
-    if (d == 0) return 3.0 + nR + m;
-    return 3.0 + nR + 3.0 * d * (K + 1.0) + m * (3.0 * d + 4.0 + 5.0 * (d - 1.0));
+    return 4.0 + 2.0 * m + 2.0 * nR + d * (9.0 * m + 3.0 * (K + 1.0)) + 2.0 * m;
 /* EVOLVE-BLOCK-END */
 }
 
@@ -470,47 +466,50 @@ static void merge_classes(const dc_t *dc, int32_t *const *lists, const int32_t *
     const int32_t *T = dc->T;
     int32_t n = dc->n, v = dc->v;
     if (v == 3) {
-        /* DC3: keep each class head and all of its comparison keys in locals, so every
-         * comparison is free; only the advanced head is reloaded (at most 5 loads). */
+        /* DC3 two-way merge (Kärkkäinen-Sanders): lists[0] is class 0, lists[1] the whole
+         * sample in rank order (sort_class leaves class 2 empty). Class-0 head i against
+         * sample head j: j = 1 mod 3 -> (T[i], rank(i+1)) vs (T[j], rank(j+1));
+         * j = 2 mod 3 -> (T[i], T[i+1], rank(i+2)) vs (T[j], T[j+1], rank(j+2)).
+         * Keys are loaded lazily, at most once per head (flag bits), so a head that is
+         * decided by its first character never loads ranks; once a list is exhausted the
+         * other is copied with no key loads. */
         int32_t o0 = LD(dc->off, 0), o1 = LD(dc->off, 1);
-        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1), *L2 = LD(lists, 2);
-        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1), m2 = LD(cnt, 2);
-        int32_t p0 = 0, p1 = 0, p2 = 0;
-        int32_t i0 = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0;   /* class 0 head */
-        int32_t i1 = 0, b0 = 0, s0 = 0, s1 = 0;           /* class 1 head */
-        int32_t i2 = 0, c0 = 0, c1 = 0, u0 = 0, u2 = 0;   /* class 2 head */
-        if (p0 < m0) { i0 = LD(L0, 0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);
-            r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }
-        if (p1 < m1) { i1 = LD(L1, 0); b0 = LD(T, i1);
-            s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }
-        if (p2 < m2) { i2 = LD(L2, 0); c0 = LD(T, i2); c1 = LD(T, i2 + 1);
-            u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }
-        for (int32_t k = 0; k < n; k++) {
-            int best = -1;
-            if (p0 < m0) best = 0;
-            if (p1 < m1) {
-                if (best < 0) best = 1;
-                else if (b0 < a0 || (b0 == a0 && s1 < r1)) best = 1;
-            }
-            if (p2 < m2) {
-                if (best < 0) best = 2;
-                else if (best == 1) { if (u0 < s0) best = 2; }
-                else if (c0 < a0 || (c0 == a0 && (c1 < a1 || (c1 == a1 && u2 < r2)))) best = 2;
-            }
-            if (best == 0) {
-                ST(SA, k, i0); p0++;
-                if (p0 < m0) { i0 = LD(L0, p0); a0 = LD(T, i0); a1 = LD(T, i0 + 1);
-                    r1 = LD(rank, o0 + (i0 + 1) / 3); r2 = LD(rank, o1 + (i0 + 2) / 3); }
-            } else if (best == 1) {
-                ST(SA, k, i1); p1++;
-                if (p1 < m1) { i1 = LD(L1, p1); b0 = LD(T, i1);
-                    s0 = LD(rank, o0 + i1 / 3); s1 = LD(rank, o1 + (i1 + 1) / 3); }
+        const int32_t *L0 = LD(lists, 0), *L1 = LD(lists, 1);
+        int32_t m0 = LD(cnt, 0), m1 = LD(cnt, 1);
+        int32_t p0 = 0, p1 = 0, k = 0;
+        int32_t i = 0, a0 = 0, a1 = 0, r1 = 0, r2 = 0; uint32_t fi = 0;   /* class 0 head */
+        int32_t j = 0, b0 = 0, b1 = 0, rj = 0; uint32_t fj = 0;           /* sample head */
+        if (m0 > 0) i = LD(L0, 0);
+        if (m1 > 0) j = LD(L1, 0);
+        while (p0 < m0 && p1 < m1) {
+            if (!(fi & 1u)) { a0 = LD(T, i); fi |= 1u; }
+            if (!(fj & 1u)) { b0 = LD(T, j); fj |= 1u; }
+            int less;                                   /* sample head j < class-0 head i? */
+            if (b0 != a0) less = b0 < a0;
+            else if (j % 3 == 1) {
+                if (!(fj & 4u)) { rj = LD(rank, o1 + (j + 1) / 3); fj |= 4u; }
+                if (!(fi & 4u)) { r1 = LD(rank, o0 + (i + 1) / 3); fi |= 4u; }
+                less = rj < r1;
             } else {
-                ST(SA, k, i2); p2++;
-                if (p2 < m2) { i2 = LD(L2, p2); c0 = LD(T, i2); c1 = LD(T, i2 + 1);
-                    u0 = LD(rank, o1 + i2 / 3); u2 = LD(rank, o0 + (i2 + 2) / 3); }
+                if (!(fj & 2u)) { b1 = LD(T, j + 1); fj |= 2u; }
+                if (!(fi & 2u)) { a1 = LD(T, i + 1); fi |= 2u; }
+                if (b1 != a1) less = b1 < a1;
+                else {
+                    if (!(fj & 4u)) { rj = LD(rank, o0 + (j + 2) / 3); fj |= 4u; }
+                    if (!(fi & 8u)) { r2 = LD(rank, o1 + (i + 2) / 3); fi |= 8u; }
+                    less = rj < r2;
+                }
+            }
+            if (less) {
+                ST(SA, k, j); k++; p1++; fj = 0;
+                if (p1 < m1) j = LD(L1, p1);
+            } else {
+                ST(SA, k, i); k++; p0++; fi = 0;
+                if (p0 < m0) i = LD(L0, p0);
             }
         }
+        while (p0 < m0) { ST(SA, k, i); k++; p0++; if (p0 < m0) i = LD(L0, p0); }
+        while (p1 < m1) { ST(SA, k, j); k++; p1++; if (p1 < m1) j = LD(L1, p1); }
         return;
     }
     int32_t *pos = sa_alloc(v, sizeof(int32_t));
@@ -541,7 +540,13 @@ static void merge_classes(const dc_t *dc, int32_t *const *lists, const int32_t *
 static double bound_merge(const dc_t *dc) {
 /* EVOLVE-BLOCK-START bound_merge */
     double n = dc->n, v = dc->v;
-    if (dc->v == 3) return 8.0 + 6.0 * n;   /* 8 setup loads; per output 1 store + <= 5 loads */
+    if (dc->v == 3) {
+        /* 6 setup loads; per output 1 store + 1 list load; keys loaded at most once per head:
+         * class 0 has 4 (T[i], T[i+1], rank(i+1), rank(i+2)), a residue-1 sample head 2
+         * (T[j], rank(j+1)), a residue-2 sample head 3 (T[j], T[j+1], rank(j+2)). */
+        double n0 = (double)((dc->n + 2) / 3), n1 = (double)((dc->n + 1) / 3), n2 = (double)(dc->n / 3);
+        return 6.0 + 2.0 * n + 4.0 * n0 + 2.0 * n1 + 3.0 * n2;
+    }
     return 2.0 * v + n * (3.0 + v * (3.0 + 1.0 + 2.0 * v + 6.0));
 /* EVOLVE-BLOCK-END */
 }

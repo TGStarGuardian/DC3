@@ -1,0 +1,72 @@
+Rewrite sort_class to avoid redundant work (taken from the idea in p00029, applied to this parent with its lazy-key DC3 merge): classes with d = 0 (residue in the cover) just filter S in rank order with no counting pass and no allocation; classes with d >= 1 compute all d digit histograms in one sweep over the class positions i = r, r+v, ... (no list loads), and the first radix pass (digit d-1) is fused with the gather from S, so the gathered list is never stored and reloaded; the parity of d picks the first destination so the last pass lands in `out` with no copy back, and the d per-digit zeroing passes collapse into one. Measured on the 1M dev files with quick.sh: geometric mean 85.23 -> 81.06 ops/char (sort_class e.g. english 22.1 -> 17.3, rand256 13.1 -> 10.3, unary 19.9 -> 14.9); all other kernels unchanged. New claimed bound of sort_class, with m = (n - r + v - 1)/v + 1 >= class size: d == 0: 3 + nR + m (3 setup loads, one load per S entry, one store per output); d >= 1: 3 + nR + 3 d (K+1) + m (3d + 4 + 5(d-1)) (zeroing plus prefix sums 3 per bucket per digit, histogram 3 per element per digit, fused first pass 4 per element plus nR S loads, each later pass 5 per element). It counts every operation's worst case for any input, so it holds for all inputs; measured ratio is 1.00.
+
+<<<<<<< BLOCK sort_class
+    (void)rank;
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, v = dc->v, nR = dc->nR, K = dc->K;
+    int32_t K1 = K + 1;
+    int32_t d = LD(dc->dr, r);
+    int32_t s = (r + d) % v;
+    int32_t last = LD(dc->last, LD(dc->blk, s));
+    int32_t m = 0;
+    if (d == 0) {
+        /* residue in the cover: the class is the sample of residue r in rank order */
+        for (int32_t i = r; i < n; i += v) if (i > last) { ST(out, m, i); m++; }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j < n) { ST(out, m, j); m++; }
+        }
+        return m;
+    }
+    /* d >= 1: the class is all i = r, r+v, ... < n. All d digit histograms come from one
+     * sweep over the class positions (no list loads), and the first radix pass (digit d-1)
+     * is fused with the gather: it distributes straight from the scan of S (rank order of
+     * i + d, short suffixes first), so the gathered list is never stored. The parity of d
+     * decides where the first pass writes, so the last pass lands in out (no copy back). */
+    int32_t *cnt = sa_alloc(d * K1, sizeof(int32_t));
+    for (int32_t c = 0; c < d * K1; c++) ST(cnt, c, 0);
+    for (int32_t i = r; i < n; i += v)
+        for (int32_t l = 0; l < d; l++) { int32_t c = l * K1 + LD(T, i + l); ST(cnt, c, LD(cnt, c) + 1); }
+    for (int32_t l = 0; l < d; l++) {
+        int32_t sum = 0;
+        for (int32_t c = l * K1; c < (l + 1) * K1; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+    }
+    int32_t *dst = (d & 1) ? out : tmp, *other = (d & 1) ? tmp : out;
+    {
+        int32_t base = (d - 1) * K1, ld = d - 1;
+        for (int32_t i = r; i < n; i += v) if (i + d > last) {
+            int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i); m++;
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t j = LD(S, q);
+            if (j % v == s && j - d < n && j - d >= 0) {
+                int32_t i = j - d;
+                int32_t c = base + LD(T, i + ld), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(dst, p, i); m++;
+            }
+        }
+    }
+    int32_t *src = dst; dst = other;
+    for (int32_t l = d - 2; l >= 0; l--) {
+        int32_t base = l * K1;
+        for (int32_t q = 0; q < m; q++) {
+            int32_t i = LD(src, q);
+            int32_t c = base + LD(T, i + l), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(dst, p, i);
+        }
+        int32_t *t = src; src = dst; dst = t;
+    }
+    sa_free(cnt);
+    return m;
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_class
+    double v = dc->v, nR = dc->nR, K = dc->K;
+    double m = (dc->n - r + v - 1) / v + 1.0;
+    double d = dc->dr[r];
+    /* 3 setup loads, 1 load per S entry; d == 0: 1 store per output.
+     * d >= 1: zero + prefix sums 3 per bucket per digit; histogram 3 per element per digit;
+     * fused first pass 4 per element; each later pass 5 per element. */
+    if (d == 0) return 3.0 + nR + m;
+    return 3.0 + nR + 3.0 * d * (K + 1.0) + m * (3.0 * d + 4.0 + 5.0 * (d - 1.0));
+>>>>>>> BLOCK

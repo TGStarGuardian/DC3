@@ -408,3 +408,170 @@
 {"ts": "2026-12-06T02:24:20.207+00:00", "type": "new_elite", "program_id": "p00029", "island": 0, "niche": [0, 0], "fitness": -78.22048212426265}
 {"ts": "2026-12-06T02:24:20.207+00:00", "type": "new_best", "program_id": "p00029", "fitness": -78.22048212426265, "speedup": 2.267285265077963}
 {"ts": "2026-12-06T02:24:20.211+00:00", "type": "run_stopped", "status": "completed", "reason": "max_evaluations (27) reached", "evaluations": 27, "cost_usd": 0.0}
+{"ts": "2026-12-06T02:32:48.184+00:00", "type": "run_resumed", "evaluations": 27, "cost_usd": 0.0}
+{"ts": "2026-12-06T02:32:48.189+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00016", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:32:48.191+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00027", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:34:30.307+00:00", "type": "proposal_received", "program_id": "p00030", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:34:30.311+00:00", "type": "stage_started", "program_id": "p00030", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:34:30.316+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00026", "model": "agent", "policy": "global_top", "format": "edits"}
+{"ts": "2026-12-06T02:34:31.896+00:00", "type": "stage_finished", "program_id": "p00030", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.584, "feedback": null}
+{"ts": "2026-12-06T02:34:31.896+00:00", "type": "stage_started", "program_id": "p00030", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:34:31.925+00:00", "type": "stage_finished", "program_id": "p00030", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.029, "feedback": null}
+{"ts": "2026-12-06T02:34:31.925+00:00", "type": "stage_started", "program_id": "p00030", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:35:02.897+00:00", "type": "stage_finished", "program_id": "p00030", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 30.971, "feedback": null}
+{"ts": "2026-12-06T02:35:02.897+00:00", "type": "stage_started", "program_id": "p00030", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:35:28.684+00:00", "type": "stage_finished", "program_id": "p00030", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 25.786, "feedback": null}
+{"ts": "2026-12-06T02:35:28.684+00:00", "type": "stage_started", "program_id": "p00030", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:35:35.574+00:00", "type": "stage_finished", "program_id": "p00030", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 6.889, "feedback": null}
+{"ts": "2026-12-06T02:35:35.574+00:00", "type": "program_evaluated", "program_id": "p00030", "island": 0, "fitness": -83.11166749424558, "speedup": 2.1338537884577273, "features": [3.0, 544.9357019972659]}
+{"ts": "2026-12-06T02:36:00.417+00:00", "type": "proposal_received", "program_id": "p00031", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:36:00.422+00:00", "type": "stage_started", "program_id": "p00031", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:36:00.425+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00017", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:36:01.916+00:00", "type": "stage_finished", "program_id": "p00031", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.494, "feedback": null}
+{"ts": "2026-12-06T02:36:01.917+00:00", "type": "stage_started", "program_id": "p00031", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:36:01.945+00:00", "type": "stage_finished", "program_id": "p00031", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.028, "feedback": null}
+{"ts": "2026-12-06T02:36:01.945+00:00", "type": "stage_started", "program_id": "p00031", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:36:18.445+00:00", "type": "proposal_received", "program_id": "p00032", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:36:18.449+00:00", "type": "stage_started", "program_id": "p00032", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:36:18.453+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00004", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:36:20.121+00:00", "type": "stage_finished", "program_id": "p00032", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.672, "feedback": null}
+{"ts": "2026-12-06T02:36:20.121+00:00", "type": "stage_started", "program_id": "p00032", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:36:20.151+00:00", "type": "stage_finished", "program_id": "p00032", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.03, "feedback": null}
+{"ts": "2026-12-06T02:36:35.210+00:00", "type": "stage_finished", "program_id": "p00031", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 33.265, "feedback": null}
+{"ts": "2026-12-06T02:36:35.210+00:00", "type": "stage_started", "program_id": "p00032", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:37:08.288+00:00", "type": "stage_finished", "program_id": "p00032", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 33.077, "feedback": null}
+{"ts": "2026-12-06T02:37:08.288+00:00", "type": "stage_started", "program_id": "p00031", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:37:10.505+00:00", "type": "proposal_received", "program_id": "p00033", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:37:10.508+00:00", "type": "stage_started", "program_id": "p00033", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:37:10.520+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00025", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:37:13.010+00:00", "type": "stage_finished", "program_id": "p00033", "stage": "build", "attempt": 1, "passed": true, "duration_s": 2.501, "feedback": null}
+{"ts": "2026-12-06T02:37:13.010+00:00", "type": "stage_started", "program_id": "p00033", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:37:13.039+00:00", "type": "stage_finished", "program_id": "p00033", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.028, "feedback": null}
+{"ts": "2026-12-06T02:37:38.969+00:00", "type": "stage_finished", "program_id": "p00031", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 30.681, "feedback": null}
+{"ts": "2026-12-06T02:37:38.969+00:00", "type": "stage_started", "program_id": "p00032", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:37:44.547+00:00", "type": "proposal_received", "program_id": "p00034", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:37:44.550+00:00", "type": "stage_started", "program_id": "p00034", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:37:46.589+00:00", "type": "stage_finished", "program_id": "p00034", "stage": "build", "attempt": 1, "passed": true, "duration_s": 2.038, "feedback": null}
+{"ts": "2026-12-06T02:37:46.589+00:00", "type": "stage_started", "program_id": "p00034", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:37:46.617+00:00", "type": "stage_finished", "program_id": "p00034", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.028, "feedback": null}
+{"ts": "2026-12-06T02:38:08.444+00:00", "type": "stage_finished", "program_id": "p00032", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 29.474, "feedback": null}
+{"ts": "2026-12-06T02:38:08.444+00:00", "type": "stage_started", "program_id": "p00033", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:38:16.590+00:00", "type": "proposal_received", "program_id": "p00035", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:38:16.593+00:00", "type": "stage_started", "program_id": "p00035", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:38:18.251+00:00", "type": "stage_finished", "program_id": "p00035", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.657, "feedback": null}
+{"ts": "2026-12-06T02:38:18.251+00:00", "type": "stage_started", "program_id": "p00035", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:38:18.282+00:00", "type": "stage_finished", "program_id": "p00035", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.031, "feedback": null}
+{"ts": "2026-12-06T02:38:47.822+00:00", "type": "stage_finished", "program_id": "p00033", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 39.377, "feedback": null}
+{"ts": "2026-12-06T02:38:47.822+00:00", "type": "stage_started", "program_id": "p00031", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:38:56.361+00:00", "type": "stage_finished", "program_id": "p00031", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 8.539, "feedback": null}
+{"ts": "2026-12-06T02:38:56.362+00:00", "type": "program_evaluated", "program_id": "p00031", "island": 0, "fitness": -74.90503183210501, "speedup": 2.367639959691223, "features": [3.0, 622.3957096372537]}
+{"ts": "2026-12-06T02:38:56.362+00:00", "type": "new_elite", "program_id": "p00031", "island": 0, "niche": [0, 3], "fitness": -74.90503183210501}
+{"ts": "2026-12-06T02:38:56.362+00:00", "type": "new_best", "program_id": "p00031", "fitness": -74.90503183210501, "speedup": 2.367639959691223}
+{"ts": "2026-12-06T02:38:56.366+00:00", "type": "stage_started", "program_id": "p00034", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:39:30.201+00:00", "type": "stage_finished", "program_id": "p00034", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 33.834, "feedback": null}
+{"ts": "2026-12-06T02:39:30.202+00:00", "type": "stage_started", "program_id": "p00032", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:39:37.944+00:00", "type": "stage_finished", "program_id": "p00032", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.742, "feedback": null}
+{"ts": "2026-12-06T02:39:37.944+00:00", "type": "program_evaluated", "program_id": "p00032", "island": 0, "fitness": -80.60983219766482, "speedup": 2.2000808302485524, "features": [3.0, 521.0451326501349]}
+{"ts": "2026-12-06T02:39:37.948+00:00", "type": "stage_started", "program_id": "p00035", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:39:37.952+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00016", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:39:37.955+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00029", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:40:07.881+00:00", "type": "stage_finished", "program_id": "p00035", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 29.932, "feedback": null}
+{"ts": "2026-12-06T02:40:07.881+00:00", "type": "stage_started", "program_id": "p00033", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:40:38.774+00:00", "type": "stage_finished", "program_id": "p00033", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 30.893, "feedback": null}
+{"ts": "2026-12-06T02:40:38.774+00:00", "type": "stage_started", "program_id": "p00034", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:41:10.941+00:00", "type": "stage_finished", "program_id": "p00034", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 32.166, "feedback": null}
+{"ts": "2026-12-06T02:41:10.942+00:00", "type": "stage_started", "program_id": "p00035", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:41:12.060+00:00", "type": "proposal_received", "program_id": "p00036", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:41:12.064+00:00", "type": "stage_started", "program_id": "p00036", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:41:14.109+00:00", "type": "stage_finished", "program_id": "p00036", "stage": "build", "attempt": 1, "passed": true, "duration_s": 2.045, "feedback": null}
+{"ts": "2026-12-06T02:41:14.110+00:00", "type": "stage_started", "program_id": "p00036", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:41:14.184+00:00", "type": "stage_finished", "program_id": "p00036", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.074, "feedback": null}
+{"ts": "2026-12-06T02:41:45.730+00:00", "type": "stage_finished", "program_id": "p00035", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 34.788, "feedback": null}
+{"ts": "2026-12-06T02:41:45.730+00:00", "type": "stage_started", "program_id": "p00033", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:41:53.547+00:00", "type": "stage_finished", "program_id": "p00033", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.816, "feedback": null}
+{"ts": "2026-12-06T02:41:53.547+00:00", "type": "program_evaluated", "program_id": "p00033", "island": 0, "fitness": -86.00317434991781, "speedup": 2.0621116358573612, "features": [3.0, 588.5225387483783]}
+{"ts": "2026-12-06T02:41:53.547+00:00", "type": "new_elite", "program_id": "p00033", "island": 0, "niche": [0, 2], "fitness": -86.00317434991781}
+{"ts": "2026-12-06T02:41:53.551+00:00", "type": "stage_started", "program_id": "p00034", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:41:53.555+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00031", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:41:54.111+00:00", "type": "proposal_received", "program_id": "p00037", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:41:54.114+00:00", "type": "stage_started", "program_id": "p00037", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:41:55.797+00:00", "type": "stage_finished", "program_id": "p00037", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.682, "feedback": null}
+{"ts": "2026-12-06T02:41:55.797+00:00", "type": "stage_started", "program_id": "p00037", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:41:55.827+00:00", "type": "stage_finished", "program_id": "p00037", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.029, "feedback": null}
+{"ts": "2026-12-06T02:42:01.767+00:00", "type": "stage_finished", "program_id": "p00034", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 8.215, "feedback": null}
+{"ts": "2026-12-06T02:42:01.767+00:00", "type": "program_evaluated", "program_id": "p00034", "island": 0, "fitness": -96.13716436393905, "speedup": 1.8447407693060478, "features": [3.0, 630.5407756889203]}
+{"ts": "2026-12-06T02:42:01.767+00:00", "type": "new_elite", "program_id": "p00034", "island": 0, "niche": [0, 4], "fitness": -96.13716436393905}
+{"ts": "2026-12-06T02:42:01.770+00:00", "type": "stage_started", "program_id": "p00036", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:42:01.774+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00031", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:42:32.755+00:00", "type": "stage_finished", "program_id": "p00036", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 30.985, "feedback": null}
+{"ts": "2026-12-06T02:42:32.755+00:00", "type": "stage_started", "program_id": "p00035", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:42:41.102+00:00", "type": "stage_finished", "program_id": "p00035", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 8.346, "feedback": null}
+{"ts": "2026-12-06T02:42:41.102+00:00", "type": "program_evaluated", "program_id": "p00035", "island": 0, "fitness": -80.7511197406302, "speedup": 2.196231422143383, "features": [3.0, 611.5542016950835]}
+{"ts": "2026-12-06T02:42:41.106+00:00", "type": "stage_started", "program_id": "p00037", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:43:12.917+00:00", "type": "stage_finished", "program_id": "p00037", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 31.811, "feedback": null}
+{"ts": "2026-12-06T02:43:12.917+00:00", "type": "stage_started", "program_id": "p00036", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:43:39.624+00:00", "type": "stage_finished", "program_id": "p00036", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 26.706, "feedback": null}
+{"ts": "2026-12-06T02:43:39.624+00:00", "type": "stage_started", "program_id": "p00037", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:44:10.202+00:00", "type": "stage_finished", "program_id": "p00037", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 30.577, "feedback": null}
+{"ts": "2026-12-06T02:44:10.202+00:00", "type": "stage_started", "program_id": "p00036", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:44:17.254+00:00", "type": "stage_finished", "program_id": "p00036", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.052, "feedback": null}
+{"ts": "2026-12-06T02:44:17.255+00:00", "type": "program_evaluated", "program_id": "p00036", "island": 0, "fitness": -78.30106606040634, "speedup": 2.264951877038525, "features": [3.0, 485.5040066676358]}
+{"ts": "2026-12-06T02:44:17.258+00:00", "type": "stage_started", "program_id": "p00037", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:44:25.053+00:00", "type": "stage_finished", "program_id": "p00037", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.795, "feedback": null}
+{"ts": "2026-12-06T02:44:25.054+00:00", "type": "program_evaluated", "program_id": "p00037", "island": 0, "fitness": -76.47923777202847, "speedup": 2.3189057803672073, "features": [3.0, 525.6048750838542]}
+{"ts": "2026-12-06T02:44:25.054+00:00", "type": "new_elite", "program_id": "p00037", "island": 0, "niche": [0, 0], "fitness": -76.47923777202847}
+{"ts": "2026-12-06T02:44:41.774+00:00", "type": "proposal_received", "program_id": "p00038", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:44:41.778+00:00", "type": "stage_started", "program_id": "p00038", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:44:41.782+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00037", "model": "agent", "policy": "explore", "format": "edits"}
+{"ts": "2026-12-06T02:44:43.428+00:00", "type": "stage_finished", "program_id": "p00038", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.65, "feedback": null}
+{"ts": "2026-12-06T02:44:43.429+00:00", "type": "stage_started", "program_id": "p00038", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:44:43.457+00:00", "type": "stage_finished", "program_id": "p00038", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.028, "feedback": null}
+{"ts": "2026-12-06T02:44:43.457+00:00", "type": "stage_started", "program_id": "p00038", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:45:15.848+00:00", "type": "proposal_received", "program_id": "p00039", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:45:15.852+00:00", "type": "stage_started", "program_id": "p00039", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:45:15.856+00:00", "type": "proposal_requested", "island": 0, "parent_id": "p00033", "model": "agent", "policy": "exploit", "format": "edits"}
+{"ts": "2026-12-06T02:45:16.117+00:00", "type": "stage_finished", "program_id": "p00038", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 32.66, "feedback": null}
+{"ts": "2026-12-06T02:45:16.117+00:00", "type": "stage_started", "program_id": "p00038", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:45:17.552+00:00", "type": "stage_finished", "program_id": "p00039", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.7, "feedback": null}
+{"ts": "2026-12-06T02:45:17.553+00:00", "type": "stage_started", "program_id": "p00039", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:45:17.583+00:00", "type": "stage_finished", "program_id": "p00039", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.03, "feedback": null}
+{"ts": "2026-12-06T02:45:42.409+00:00", "type": "stage_finished", "program_id": "p00038", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 26.292, "feedback": null}
+{"ts": "2026-12-06T02:45:42.410+00:00", "type": "stage_started", "program_id": "p00039", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:46:15.650+00:00", "type": "stage_finished", "program_id": "p00039", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 33.24, "feedback": null}
+{"ts": "2026-12-06T02:46:15.651+00:00", "type": "stage_started", "program_id": "p00038", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:46:21.901+00:00", "type": "proposal_received", "program_id": "p00040", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:46:21.905+00:00", "type": "stage_started", "program_id": "p00040", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:46:23.045+00:00", "type": "stage_finished", "program_id": "p00038", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.394, "feedback": null}
+{"ts": "2026-12-06T02:46:23.045+00:00", "type": "program_evaluated", "program_id": "p00038", "island": 0, "fitness": -73.05507384952806, "speedup": 2.42759519910855, "features": [3.0, 516.3312576236532]}
+{"ts": "2026-12-06T02:46:23.045+00:00", "type": "new_elite", "program_id": "p00038", "island": 0, "niche": [0, 0], "fitness": -73.05507384952806}
+{"ts": "2026-12-06T02:46:23.045+00:00", "type": "new_best", "program_id": "p00038", "fitness": -73.05507384952806, "speedup": 2.42759519910855}
+{"ts": "2026-12-06T02:46:23.049+00:00", "type": "stage_started", "program_id": "p00039", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:46:23.464+00:00", "type": "stage_finished", "program_id": "p00040", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.558, "feedback": null}
+{"ts": "2026-12-06T02:46:23.464+00:00", "type": "stage_started", "program_id": "p00040", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:46:23.494+00:00", "type": "stage_finished", "program_id": "p00040", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.029, "feedback": null}
+{"ts": "2026-12-06T02:46:54.979+00:00", "type": "stage_finished", "program_id": "p00039", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 31.929, "feedback": null}
+{"ts": "2026-12-06T02:46:54.979+00:00", "type": "stage_started", "program_id": "p00040", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:47:15.966+00:00", "type": "proposal_received", "program_id": "p00041", "model": "agent", "cost_usd": 0.0, "output_tokens": 0}
+{"ts": "2026-12-06T02:47:15.971+00:00", "type": "stage_started", "program_id": "p00041", "stage": "build", "attempt": 1}
+{"ts": "2026-12-06T02:47:15.973+00:00", "type": "budget_reached", "reason": "max_evaluations (39) reached"}
+{"ts": "2026-12-06T02:47:17.788+00:00", "type": "stage_finished", "program_id": "p00041", "stage": "build", "attempt": 1, "passed": true, "duration_s": 1.817, "feedback": null}
+{"ts": "2026-12-06T02:47:17.788+00:00", "type": "stage_started", "program_id": "p00041", "stage": "interface", "attempt": 1}
+{"ts": "2026-12-06T02:47:17.820+00:00", "type": "stage_finished", "program_id": "p00041", "stage": "interface", "attempt": 1, "passed": true, "duration_s": 0.031, "feedback": null}
+{"ts": "2026-12-06T02:47:28.274+00:00", "type": "stage_finished", "program_id": "p00040", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 33.294, "feedback": null}
+{"ts": "2026-12-06T02:47:28.274+00:00", "type": "stage_started", "program_id": "p00039", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:47:36.769+00:00", "type": "stage_finished", "program_id": "p00039", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 8.494, "feedback": null}
+{"ts": "2026-12-06T02:47:36.769+00:00", "type": "program_evaluated", "program_id": "p00039", "island": 0, "fitness": -74.19350231530225, "speedup": 2.390346068230522, "features": [3.0, 629.8220232203417]}
+{"ts": "2026-12-06T02:47:36.769+00:00", "type": "new_elite", "program_id": "p00039", "island": 0, "niche": [0, 4], "fitness": -74.19350231530225}
+{"ts": "2026-12-06T02:47:36.775+00:00", "type": "stage_started", "program_id": "p00041", "stage": "correctness", "attempt": 1}
+{"ts": "2026-12-06T02:48:08.751+00:00", "type": "stage_finished", "program_id": "p00041", "stage": "correctness", "attempt": 1, "passed": true, "duration_s": 31.976, "feedback": null}
+{"ts": "2026-12-06T02:48:08.751+00:00", "type": "stage_started", "program_id": "p00040", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:48:34.452+00:00", "type": "stage_finished", "program_id": "p00040", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 25.7, "feedback": null}
+{"ts": "2026-12-06T02:48:34.452+00:00", "type": "stage_started", "program_id": "p00041", "stage": "opcount", "attempt": 1}
+{"ts": "2026-12-06T02:49:00.385+00:00", "type": "stage_finished", "program_id": "p00041", "stage": "opcount", "attempt": 1, "passed": true, "duration_s": 25.932, "feedback": null}
+{"ts": "2026-12-06T02:49:00.385+00:00", "type": "stage_started", "program_id": "p00040", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:49:07.406+00:00", "type": "stage_finished", "program_id": "p00040", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 7.021, "feedback": null}
+{"ts": "2026-12-06T02:49:07.407+00:00", "type": "program_evaluated", "program_id": "p00040", "island": 0, "fitness": -78.77789586059063, "speedup": 2.251242491440482, "features": [3.0, 459.87765008710403]}
+{"ts": "2026-12-06T02:49:07.410+00:00", "type": "stage_started", "program_id": "p00041", "stage": "cachegrind", "attempt": 1}
+{"ts": "2026-12-06T02:49:13.990+00:00", "type": "stage_finished", "program_id": "p00041", "stage": "cachegrind", "attempt": 1, "passed": true, "duration_s": 6.579, "feedback": null}
+{"ts": "2026-12-06T02:49:13.990+00:00", "type": "program_evaluated", "program_id": "p00041", "island": 0, "fitness": -73.41008252388141, "speedup": 2.4158554308931723, "features": [3.0, 430.8220280847752]}
+{"ts": "2026-12-06T02:49:13.994+00:00", "type": "run_stopped", "status": "completed", "reason": "max_evaluations (39) reached", "evaluations": 39, "cost_usd": 0.0}

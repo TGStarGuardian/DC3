@@ -1,0 +1,174 @@
+In sort_sample, when DC3 runs with single-character radix digits (g = 1, i.e. recursion levels where the alphabet of names exceeds sqrt(nR)), the three digit histograms (T[i], T[i+1], T[i+2] over sample positions i mod 3 in {1,2}) are no longer built with 2 counter updates per (sample, digit) (= 4 ops/char plus a text scan); instead one text scan builds the three per-residue character histograms H_0, H_1, H_2 (one counter update per text position, 3 ops/char total), and digit l is H_{(1+l)%3} + H_{(2+l)%3}, combined into prefix sums in place in an interleaved cn[3c+l] array (6 ops per bucket, same as the old zero+prefix cost per digit set). Boundary cases are handled exactly: j = 0 is skipped (it belongs to no valid digit), j = 1 is added to digit 0 only, and bucket 0 (the zero padding) gets its size computed arithmetically. This saves about 2 ops per character of every g = 1 recursion level. Measured on the 1M dev files (quick.sh): geometric mean 75.43 -> 73.58 ops/char (english 97.43 -> 93.67, sources 94.37 -> 90.72, repetitive 96.58 -> 92.74, proteins 65.98 -> 63.76, rand256 53.19 -> 51.85, dna 70.49 -> 69.01, rand4 59.08 -> 58.19, fibonacci 78.98 -> 78.50, unary 77.15 -> 76.94); all correctness checks pass, peak memory unchanged. Claimed bound of sort_sample for the new v = 3, g = 1 path: nd + 3(K+1) + 1 + 3n + 6K + 14 nR (D loads; zeroing; T[1]; scan of T[2..n); prefix sums over c >= 1; pass 1 at 4 per sample, passes 2 and 3 at 5 per sample) -- data-independent, so valid for all inputs, measured ratio 1.00. Other paths and kernels unchanged.
+
+<<<<<<< BLOCK sort_sample
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    /* sample positions are exactly the i in [0, imax] with (i mod v) in D */
+    uint32_t mask = 0;
+    for (int b = 0; b < nd; b++) mask |= 1u << LD(dc->D, b);
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t imax = lo + v - 1, jend = imax + v;   /* text scans read T[0..jend) */
+    int32_t K1 = K + 1;
+    /* Radix digits are groups of g characters (key = base-(K+1) number), the largest g with
+     * (K+1)^g <= nR, so the count arrays never exceed nR entries per digit. P = passes. */
+    int32_t g = 1, Wg = K1, cap = nR;
+    while (g < v && Wg <= cap / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g;
+    int32_t sm = v - (P - 1) * g;                 /* size of the most significant group */
+    int32_t Wm = 1; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    int32_t Pg = 1; for (int32_t t = 1; t < g; t++) Pg *= K1;    /* K1^(g-1) */
+    int32_t Pm = Wm / K1;                                        /* K1^(sm-1) */
+    int32_t tot = (P - 1) * Wg + Wm;
+    if (v == 3 && g == 1) {
+        /* DC3 with single-character digits (large alphabet, i.e. recursion levels): the three
+         * digit histograms (T[i], T[i+1], T[i+2] over sample i, i mod 3 in {1,2}) are sums of
+         * two of the three per-residue character histograms H_r (text positions j < n with
+         * j mod 3 == r): digit l = H_{(1+l)%3} + H_{(2+l)%3}. One text scan with one counter
+         * update per position (3 ops/char) replaces 2 counter updates per (sample, digit)
+         * (4 ops/char). j = 0 belongs to no valid digit and j = 1 only to digit 0; text
+         * positions >= n are 0 and only fill bucket 0, whose size z_l is computed directly.
+         * Layout: cn[3c + l]; the H_r are turned into prefix sums in place. */
+        int32_t *cn = sa_alloc(3 * K1, sizeof(int32_t));
+        for (int32_t c = 0; c < 3 * K1; c++) ST(cn, c, 0);
+        int32_t t1 = n > 1 ? LD(T, 1) : -1;
+        { int32_t jm = 2;
+          for (int32_t j = 2; j < n; j++) {
+              int32_t x = 3 * LD(T, j) + jm;
+              ST(cn, x, LD(cn, x) + 1);
+              jm++; if (jm == 3) jm = 0;
+          } }
+        int32_t s0 = 0, s1 = 0, s2 = 0;     /* bucket-0 sizes: samples i with i + l >= n */
+        for (int32_t i = (n - 2 > 0 ? n - 2 : 0); i <= imax; i++) if (i % 3 != 0) {
+            if (i >= n) s0++;
+            if (i + 1 >= n) s1++;
+            s2++;
+        }
+        for (int32_t c = 1; c < K1; c++) {
+            int32_t h0 = LD(cn, 3 * c), h1 = LD(cn, 3 * c + 1), h2 = LD(cn, 3 * c + 2);
+            ST(cn, 3 * c, s0); ST(cn, 3 * c + 1, s1); ST(cn, 3 * c + 2, s2);
+            s0 += h1 + h2 + (c == t1); s1 += h2 + h0; s2 += h0 + h1;
+        }
+        /* pass 1 (T[i+2]) -> S, pass 2 (T[i+1]) -> tmp, pass 3 (T[i]) -> S */
+        { int32_t im = 0;
+          for (int32_t i = 0; i <= imax; i++) {
+              if (im != 0) {
+                  int32_t x = 3 * LD(T, i + 2) + 2;
+                  int32_t p = LD(cn, x);
+                  ST(cn, x, p + 1);
+                  ST(S, p, i);
+              }
+              im++; if (im == 3) im = 0;
+          } }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(S, q);
+            int32_t x = 3 * LD(T, i + 1) + 1;
+            int32_t p = LD(cn, x);
+            ST(cn, x, p + 1);
+            ST(tmp, p, i);
+        }
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(tmp, q);
+            int32_t x = 3 * LD(T, i);
+            int32_t p = LD(cn, x);
+            ST(cn, x, p + 1);
+            ST(S, p, i);
+        }
+        sa_free(cn);
+        return;
+    }
+    int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+    for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+    /* group p (p = 0 least significant) covers characters [en_p - s_p, en_p), en_p = v - p*g;
+     * its key for sample i is the rolling window of size s_p ending at text position i+en_p-1 */
+    {
+        int32_t wg = 0, wm = 0, jm = 0;
+        for (int32_t j = 0; j < jend; j++) {
+            int32_t c = LD(T, j);
+            wg = (wg % Pg) * K1 + c;
+            wm = (wm % Pm) * K1 + c;
+            for (int32_t p = 0; p < P; p++) {
+                int32_t en = v - p * g;
+                int32_t i = j - en + 1;
+                if (i < 0 || i > imax) continue;
+                int32_t r = jm - en + 1; while (r < 0) r += v;
+                if ((mask >> r) & 1u) {
+                    int32_t x = p * Wg + (p == P - 1 ? wm : wg);
+                    ST(cnt, x, LD(cnt, x) + 1);
+                }
+            }
+            jm++; if (jm == v) jm = 0;
+        }
+    }
+    { int32_t sum = 0, p = 0, e = (P == 1 ? Wm : Wg);
+      for (int32_t c = 0; c < tot; c++) {
+          if (c == e) { sum = 0; p++; e += (p == P - 1 ? Wm : Wg); }
+          int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+    /* LSD passes; the parity of P decides where the first pass writes, so the result ends in S */
+    int32_t *dst = (P & 1) ? S : tmp, *src = (P & 1) ? tmp : S;
+    {   /* first pass (least significant group): enumerate the sample positions directly */
+        int32_t s0 = (P == 1 ? sm : g), P0 = (P == 1 ? Pm : Pg);
+        if (jend / s0 < nR) {     /* rolling window over the text: one load per text position */
+            int32_t w = 0, im = 0;
+            for (int32_t j = 0; j < v - 1; j++) { int32_t c = LD(T, j); w = (w % P0) * K1 + c; }
+            for (int32_t i = 0; i <= imax; i++) {
+                int32_t c = LD(T, i + v - 1);
+                w = (w % P0) * K1 + c;
+                if ((mask >> im) & 1u) {
+                    int32_t p = LD(cnt, w);
+                    ST(cnt, w, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        } else {
+            int32_t im = 0;
+            for (int32_t i = 0; i <= imax; i++) {
+                if ((mask >> im) & 1u) {
+                    int32_t x = 0;
+                    for (int32_t l = v - s0; l < v; l++) x = x * K1 + LD(T, i + l);
+                    int32_t p = LD(cnt, x);
+                    ST(cnt, x, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        }
+    }
+    for (int32_t p = 1; p < P; p++) {
+        int32_t *t = src; src = dst; dst = t;
+        int32_t en = v - p * g, st = en - (p == P - 1 ? sm : g), base = p * Wg;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = 0;
+            for (int32_t l = st; l < en; l++) x = x * K1 + LD(T, i + l);
+            x += base;
+            int32_t c = LD(cnt, x);
+            ST(cnt, x, c + 1);
+            ST(dst, c, i);
+        }
+    }
+    sa_free(cnt);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_sample
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v;
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t jend = lo + 2 * v - 1;
+    int32_t K1 = K + 1, g = 1, Wg = K1;
+    while (g < v && Wg <= nR / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g, sm = v - (P - 1) * g;
+    double Wm = 1.0; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    double tot = (P - 1.0) * Wg + Wm;
+    int32_t s0 = (P == 1 ? sm : g);
+    double R = nR;
+    if (v == 3 && g == 1) {
+        /* D loads; 3(K+1) zeroing stores; T[1]; scan of T[2..n): 3 per position;
+         * prefix sums 6 per bucket c >= 1; pass 1: 4 per sample; passes 2, 3: 5 per sample */
+        return dc->nd + 3.0 * K1 + 1.0 + 3.0 * n + 6.0 * K + 14.0 * R;
+    }
+    /* D loads; init + prefix sums of the counts; histogram scan (one text load per position,
+     * 2 per (sample, digit)); first pass; later passes (src load, s_p text loads, 3) */
+    double b = dc->nd + 3.0 * tot + jend + 2.0 * P * R;
+    if (jend / s0 < nR) b += jend + 3.0 * R; else b += (s0 + 3.0) * R;
+    b += (P - 1.0) * (4.0 * R) + (v - s0) * R;
+    return b;
+>>>>>>> BLOCK

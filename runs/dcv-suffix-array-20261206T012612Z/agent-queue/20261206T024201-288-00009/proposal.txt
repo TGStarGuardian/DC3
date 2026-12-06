@@ -1,0 +1,149 @@
+In DC3 levels that sort the sample in two LSD passes (g = 2: pair key T[i+1..i+3), then T[i]; this is every top level since K = 256, and the P = 2 levels of dna/rand4/proteins), sort_sample's second pass loaded T[i] again for every sample (nR text loads). The rolling first pass already has T[i] in a local, so it now stores the packed word T[i]*NI + idx(i) (idx(i) = 2*(i/3) + i%3 - 1 < NI = 2*(imax/3+1)) instead of i, used only when K1*NI fits in 32 bits unsigned (n up to about 25M at K = 256; otherwise the old code runs); the second pass decodes key and position arithmetically, saving one load per sample (about 0.67 ops/char at the top level). Measured ops/char on the 1M files, before -> after: dna 70.49 -> 69.82, english 97.43 -> 96.77, fibonacci 78.98 -> 78.10, proteins 65.98 -> 65.31, rand256 53.19 -> 52.52, rand4 59.08 -> 58.41, repetitive 96.58 -> 95.92, sources 94.37 -> 93.70, unary 77.15 -> 76.38 (16M spot checks: english 96.71 -> 96.04, rand256 51.37 -> 50.70, both correct). Changed kernel bound: bound_sort_sample = nd + 3*tot + jend + 2*P*nR + (rolling ? jend + 3*nR : (s0+3)*nR) + 4*(P-1)*nR + (v-s0)*nR, minus nR when the packed variant applies (same condition as the kernel: v = 3, P = 2, g = 2, jend/g < nR, K1 <= (2^32-1)/NI). The packed first pass has the same counts as the rolling pass (one text load per position, 3 ops per sample), and the packed second pass costs 4 ops per sample. Worst ratio stays 1.00 and there are no violations.
+
+<<<<<<< BLOCK sort_sample
+    const int32_t *T = dc->T;
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    /* sample positions are exactly the i in [0, imax] with (i mod v) in D */
+    uint32_t mask = 0;
+    for (int b = 0; b < nd; b++) mask |= 1u << LD(dc->D, b);
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t imax = lo + v - 1, jend = imax + v;   /* text scans read T[0..jend) */
+    int32_t K1 = K + 1;
+    /* Radix digits are groups of g characters (key = base-(K+1) number), the largest g with
+     * (K+1)^g <= nR, so the count arrays never exceed nR entries per digit. P = passes. */
+    int32_t g = 1, Wg = K1, cap = nR;
+    while (g < v && Wg <= cap / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g;
+    int32_t sm = v - (P - 1) * g;                 /* size of the most significant group */
+    int32_t Wm = 1; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    int32_t Pg = 1; for (int32_t t = 1; t < g; t++) Pg *= K1;    /* K1^(g-1) */
+    int32_t Pm = Wm / K1;                                        /* K1^(sm-1) */
+    int32_t tot = (P - 1) * Wg + Wm;
+    int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+    for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+    /* group p (p = 0 least significant) covers characters [en_p - s_p, en_p), en_p = v - p*g;
+     * its key for sample i is the rolling window of size s_p ending at text position i+en_p-1 */
+    {
+        int32_t wg = 0, wm = 0, jm = 0;
+        for (int32_t j = 0; j < jend; j++) {
+            int32_t c = LD(T, j);
+            wg = (wg % Pg) * K1 + c;
+            wm = (wm % Pm) * K1 + c;
+            for (int32_t p = 0; p < P; p++) {
+                int32_t en = v - p * g;
+                int32_t i = j - en + 1;
+                if (i < 0 || i > imax) continue;
+                int32_t r = jm - en + 1; while (r < 0) r += v;
+                if ((mask >> r) & 1u) {
+                    int32_t x = p * Wg + (p == P - 1 ? wm : wg);
+                    ST(cnt, x, LD(cnt, x) + 1);
+                }
+            }
+            jm++; if (jm == v) jm = 0;
+        }
+    }
+    { int32_t sum = 0, p = 0, e = (P == 1 ? Wm : Wg);
+      for (int32_t c = 0; c < tot; c++) {
+          if (c == e) { sum = 0; p++; e += (p == P - 1 ? Wm : Wg); }
+          int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; } }
+    /* LSD passes; the parity of P decides where the first pass writes, so the result ends in S */
+    int32_t *dst = (P & 1) ? S : tmp, *src = (P & 1) ? tmp : S;
+    /* Packing (DC3 with two passes, g = 2, rolling first pass): the first pass stores
+     * T[i] * NI + idx(i), idx(i) = 2*(i/3) + (i%3) - 1 < NI, so the second pass needs no text
+     * load. Used only when the packed value fits in 32 bits unsigned. */
+    uint32_t NI = 2u * (uint32_t)(imax / 3 + 1);
+    int pk = (v == 3 && P == 2 && g == 2 && jend / g < nR && (uint32_t)K1 <= 0xFFFFFFFFu / NI);
+    {   /* first pass (least significant group): enumerate the sample positions directly */
+        int32_t s0 = (P == 1 ? sm : g), P0 = (P == 1 ? Pm : Pg);
+        if (pk) {   /* DC3, P = 2: rolling pair key; T[i] (the msd key) rides along packed with i */
+            int32_t w = 0, x0 = LD(T, 0), x1 = LD(T, 1), im = 0;
+            w = x1;
+            for (int32_t i = 0; i <= imax; i++) {
+                int32_t c = LD(T, i + 2);
+                w = (w % P0) * K1 + c;
+                if ((mask >> im) & 1u) {
+                    int32_t p = LD(cnt, w);
+                    ST(cnt, w, p + 1);
+                    uint32_t e = (uint32_t)x0 * NI + (uint32_t)(2 * (i / 3) + im - 1);
+                    ST(dst, p, (int32_t)e);
+                }
+                x0 = x1; x1 = c;
+                im++; if (im == 3) im = 0;
+            }
+        } else if (jend / s0 < nR) {     /* rolling window over the text: one load per text position */
+            int32_t w = 0, im = 0;
+            for (int32_t j = 0; j < v - 1; j++) { int32_t c = LD(T, j); w = (w % P0) * K1 + c; }
+            for (int32_t i = 0; i <= imax; i++) {
+                int32_t c = LD(T, i + v - 1);
+                w = (w % P0) * K1 + c;
+                if ((mask >> im) & 1u) {
+                    int32_t p = LD(cnt, w);
+                    ST(cnt, w, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        } else {
+            int32_t im = 0;
+            for (int32_t i = 0; i <= imax; i++) {
+                if ((mask >> im) & 1u) {
+                    int32_t x = 0;
+                    for (int32_t l = v - s0; l < v; l++) x = x * K1 + LD(T, i + l);
+                    int32_t p = LD(cnt, x);
+                    ST(cnt, x, p + 1);
+                    ST(dst, p, i);
+                }
+                im++; if (im == v) im = 0;
+            }
+        }
+    }
+    if (pk) {
+        int32_t *t = src; src = dst; dst = t;
+        for (int32_t q = 0; q < nR; q++) {
+            uint32_t e = (uint32_t)LD(src, q);
+            int32_t x = (int32_t)(e / NI) + Wg, id = (int32_t)(e % NI);
+            int32_t i = 3 * (id >> 1) + 1 + (id & 1);
+            int32_t c = LD(cnt, x);
+            ST(cnt, x, c + 1);
+            ST(dst, c, i);
+        }
+        P = 1;   /* done */
+    }
+    for (int32_t p = 1; p < P; p++) {
+        int32_t *t = src; src = dst; dst = t;
+        int32_t en = v - p * g, st = en - (p == P - 1 ? sm : g), base = p * Wg;
+        for (int32_t q = 0; q < nR; q++) {
+            int32_t i = LD(src, q);
+            int32_t x = 0;
+            for (int32_t l = st; l < en; l++) x = x * K1 + LD(T, i + l);
+            x += base;
+            int32_t c = LD(cnt, x);
+            ST(cnt, x, c + 1);
+            ST(dst, c, i);
+        }
+    }
+    sa_free(cnt);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_sample
+    int32_t n = dc->n, nR = dc->nR, K = dc->K, v = dc->v;
+    int32_t lo = n - v + 1 > 0 ? n - v + 1 : 0;
+    int32_t jend = lo + 2 * v - 1;
+    int32_t K1 = K + 1, g = 1, Wg = K1;
+    while (g < v && Wg <= nR / K1) { Wg *= K1; g++; }
+    int32_t P = (v + g - 1) / g, sm = v - (P - 1) * g;
+    double Wm = 1.0; for (int32_t t = 0; t < sm; t++) Wm *= K1;
+    double tot = (P - 1.0) * Wg + Wm;
+    int32_t s0 = (P == 1 ? sm : g);
+    double R = nR;
+    /* D loads; init + prefix sums of the counts; histogram scan (one text load per position,
+     * 2 per (sample, digit)); first pass; later passes (src load, s_p text loads, 3) */
+    double b = dc->nd + 3.0 * tot + jend + 2.0 * P * R;
+    if (jend / s0 < nR) b += jend + 3.0 * R; else b += (s0 + 3.0) * R;
+    b += (P - 1.0) * (4.0 * R) + (v - s0) * R;
+    {   /* packed DC3 two-pass variant: the second pass loads no text character */
+        int32_t imax = lo + v - 1;
+        uint32_t NI = 2u * (uint32_t)(imax / 3 + 1);
+        if (v == 3 && P == 2 && g == 2 && jend / g < nR && (uint32_t)K1 <= 0xFFFFFFFFu / NI) b -= R;
+    }
+    return b;
+>>>>>>> BLOCK
