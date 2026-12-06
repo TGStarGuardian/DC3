@@ -1,0 +1,315 @@
+In DC3's sort_sample, the P == 3 path (taken at deep recursion levels) now runs MSD first when the alphabet is large (2(K+1) >= nR). At those levels the names are almost distinct and K is about 1.5 nR, so the three LSD passes over 3(K+1) buckets cost about 32 ops and about 8 cache misses per sample. The new path does one counting pass on T[i] (K+1 buckets). Its prefix-sum sweep also gets Cs and Cb, the sums of s(s-1)/2 over buckets with s <= 16 and with s > 16, and M, the number of elements in the large buckets; all of this is free local arithmetic and saturates, so it cannot overflow. If Cs + Cb <= 2 nR, every bucket is finished by an insertion sort on (T[i+1], T[i+2]), with at most Cs + Cb shifts. Otherwise, if Cs <= 2 nR, the small buckets get the insertion sort, and the M elements of large buckets are gathered, LSD-sorted by T[i+2] and then T[i+1] over 2(K+1) buckets, and put back stably into their buckets by T[i]. Otherwise it falls back to the old LSD code. The output is still the sample sorted by 3-tuples, so this stays within DC-v. The 1M dev files went from 73.93 ops/char, 15.44 misses/char and cost 166.55 to 68.62 ops/char, 13.78 misses/char and cost 151.28 (geometric means). Per file: english 237.9 -> 203.9, sources 226.5 -> 199.2, repetitive 235.7 -> 210.6, rand256 143.4 -> 117.1, proteins 164.7 -> 147.0, dna 180.3 -> 168.6; fibonacci and unary are unchanged. The 16M files are correct and violate no bound, and the worst ratio of every kernel is still 1.00 (0.95 for merge), set by the unchanged top-level path. The only bound changed is bound_sort_sample, for v = 3, P = 3 and 2 K1 >= nR. It is max(msd, hyb, fb) with msd = 2 + 4 K1 + 22 nR (zeroing, a histogram at 3 per sample, prefix sums, distribution at 4 per sample, the bucket scan, and the insertion sort at <= 7 per element plus 4 per shift, with shifts <= 2 nR). hyb = msd + 25 nR + 6 K1 adds the large-bucket LSD: 2 + 7 + 5 + 5 + 5 per gathered element, 1 for the bucket-start reset, and 6 K1 for the counters. fb = 3 K1 + 3 nR + the old LSD bound, which is the work wasted before the fallback plus the old path. Below that threshold, and for every other kernel, the bounds are unchanged.
+
+<<<<<<< BLOCK sort_sample
+    const int32_t *T = dc->T;
+    int32_t nR = dc->nR, K = dc->K, v = dc->v, nd = dc->nd;
+    int32_t K1 = K + 1;
+    /* pack w characters into one radix digit while (K+1)^w buckets stay <= nR */
+    int32_t w = 1, B = K1;
+    while (w < v && B <= nR / K1) { B *= K1; w++; }
+    int32_t P = (v + w - 1) / w;                        /* number of passes */
+    if (v == 3 && P == 3) {
+        /* DC3 with one character per digit. The three digit multisets {T[i+l] : i sample}
+         * are unions of two residue classes of text positions: l = 2 takes residues 0, 1;
+         * l = 1 residues 2, 0; l = 0 residues 1, 2. So one sweep over T[1..n) with one
+         * histogram per residue (H0, H1, H2) gives all three pass histograms, and one sweep
+         * over the buckets turns them into the three bucket-start arrays in place.
+         * Corrections are free arithmetic: positions >= n hold 0 (counted by z_l), and
+         * position 1 (residue 1) is not in the l = 2 multiset. */
+        int32_t n = dc->n;
+        int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
+        if (2 * K1 >= nR) {
+            /* Large alphabet (deep recursion levels, where names are nearly distinct): MSD.
+             * One counting pass on the first character T[i]. The prefix-sum sweep also gets,
+             * over buckets of size s, Cs = sum s(s-1)/2 over buckets with s <= 16 and Cb over
+             * the larger ones, and M = the number of elements in the larger ones.
+             *  - Cs + Cb <= 2 nR: every bucket is finished by an insertion sort on
+             *    (T[i+1], T[i+2]) (at most Cs + Cb shifts);
+             *  - else Cs <= 2 nR: small buckets by insertion sort; the M elements of large
+             *    buckets are gathered, LSD-sorted by T[i+2] then T[i+1], and put back into
+             *    their buckets in that order (a stable pass on T[i]);
+             *  - else fall back to the LSD passes below (the work done so far is wasted). */
+            int32_t *c1 = sa_alloc(K1, sizeof(int32_t));
+            for (int32_t c = 0; c < K1; c++) ST(c1, c, 0);
+            for (int32_t i = 1; i <= last0; i += 3) { int32_t c = LD(T, i); ST(c1, c, LD(c1, c) + 1); }
+            for (int32_t i = 2; i <= last1; i += 3) { int32_t c = LD(T, i); ST(c1, c, LD(c1, c) + 1); }
+            uint32_t Cs = 0, Cb = 0, lim = 2u * (uint32_t)nR;
+            int32_t M = 0;
+            {
+                int32_t sum = 0;
+                for (int32_t c = 0; c < K1; c++) {
+                    int32_t t = LD(c1, c); ST(c1, c, sum); sum += t;
+                    if (t > 1) {    /* saturating: Cs, Cb stay <= lim + 1 */
+                        uint32_t pr = t > 65536 ? lim + 1u : (uint32_t)t * (uint32_t)(t - 1) / 2u;
+                        if (t > 16) {
+                            M += t;
+                            if (Cb <= lim) Cb = pr > lim - Cb ? lim + 1u : Cb + pr;
+                        } else if (Cs <= lim) Cs = pr > lim - Cs ? lim + 1u : Cs + pr;
+                    }
+                }
+            }
+            if (Cs <= lim) {
+                int all = Cb <= lim - Cs;
+                for (int32_t i = 1; i <= last0; i += 3) {
+                    int32_t c = LD(T, i), p = LD(c1, c);
+                    ST(c1, c, p + 1); ST(S, p, i);
+                }
+                for (int32_t i = 2; i <= last1; i += 3) {
+                    int32_t c = LD(T, i), p = LD(c1, c);
+                    ST(c1, c, p + 1); ST(S, p, i);
+                }
+                int32_t *g = 0;
+                if (!all) g = sa_alloc(M, sizeof(int32_t));
+                int32_t a = 0, mg = 0;
+                for (int32_t c = 0; c < K1; c++) {
+                    int32_t e = LD(c1, c);
+                    if (!all && e - a > 16) {
+                        /* large bucket: gather it; c1[c] becomes its start again */
+                        for (int32_t q = a; q < e; q++) { ST(g, mg, LD(S, q)); mg++; }
+                        ST(c1, c, a);
+                        a = e;
+                        continue;
+                    }
+                    for (int32_t q = a + 1; q < e; q++) {
+                        int32_t x = LD(S, q), x1 = LD(T, x + 1), x2 = 0, hx = 0, j = q;
+                        while (j > a) {
+                            int32_t y = LD(S, j - 1), y1 = LD(T, y + 1);
+                            if (y1 < x1) break;
+                            if (y1 == x1) {
+                                int32_t y2 = LD(T, y + 2);
+                                if (!hx) { x2 = LD(T, x + 2); hx = 1; }
+                                if (y2 <= x2) break;
+                            }
+                            ST(S, j, y); j--;
+                        }
+                        if (j != q) ST(S, j, x);
+                    }
+                    a = e;
+                }
+                if (!all) {
+                    /* LSD on the gathered elements: pass T[x+2] (g -> tmp), pass T[x+1]
+                     * (tmp -> g), then back into the buckets in that order (g -> S). */
+                    int32_t *c2 = sa_alloc(2 * K1, sizeof(int32_t));
+                    for (int32_t c = 0; c < 2 * K1; c++) ST(c2, c, 0);
+                    for (int32_t q = 0; q < M; q++) {
+                        int32_t x = LD(g, q), u = LD(T, x + 1), w2 = LD(T, x + 2);
+                        ST(c2, u, LD(c2, u) + 1); ST(c2, K1 + w2, LD(c2, K1 + w2) + 1);
+                    }
+                    { int32_t s1 = 0, s2 = 0;
+                      for (int32_t c = 0; c < K1; c++) {
+                          int32_t t1 = LD(c2, c), t2 = LD(c2, K1 + c);
+                          ST(c2, c, s1); ST(c2, K1 + c, s2); s1 += t1; s2 += t2;
+                      } }
+                    for (int32_t q = 0; q < M; q++) {
+                        int32_t x = LD(g, q), c = K1 + LD(T, x + 2), p = LD(c2, c);
+                        ST(c2, c, p + 1); ST(tmp, p, x);
+                    }
+                    for (int32_t q = 0; q < M; q++) {
+                        int32_t x = LD(tmp, q), c = LD(T, x + 1), p = LD(c2, c);
+                        ST(c2, c, p + 1); ST(g, p, x);
+                    }
+                    for (int32_t q = 0; q < M; q++) {
+                        int32_t x = LD(g, q), c = LD(T, x), p = LD(c1, c);
+                        ST(c1, c, p + 1); ST(S, p, x);
+                    }
+                    sa_free(c2);
+                    sa_free(g);
+                }
+                sa_free(c1);
+                return;
+            }
+            sa_free(c1);
+        }
+        int32_t tot = 3 * K1;
+        int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+        for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+        {
+            int32_t a = 1;
+            for (int32_t j = 1; j < n; j++) {
+                int32_t c = LD(T, j) + (a == 0 ? 0 : a == 1 ? K1 : 2 * K1);
+                ST(cnt, c, LD(cnt, c) + 1);
+                a++; if (a == 3) a = 0;
+            }
+        }
+        int32_t z2 = 0, z1 = 0, z0 = 0;    /* sample i with i + l >= n */
+        for (int32_t i = last0; i >= 1; i -= 3) { if (i + 2 < n) break; z2++; if (i + 1 >= n) z1++; if (i >= n) z0++; }
+        for (int32_t i = last1; i >= 2; i -= 3) { if (i + 2 < n) break; z2++; if (i + 1 >= n) z1++; if (i >= n) z0++; }
+        int32_t t1 = LD(T, 1);
+        {
+            int32_t s2 = z2, s1 = z1, s0 = z0;
+            for (int32_t c = 1; c <= K; c++) {
+                int32_t h0 = LD(cnt, c), h1 = LD(cnt, K1 + c), h2 = LD(cnt, 2 * K1 + c);
+                ST(cnt, c, s2); ST(cnt, K1 + c, s1); ST(cnt, 2 * K1 + c, s0);
+                s2 += h0 + h1 - (c == t1); s1 += h2 + h0; s0 += h1 + h2;
+            }
+        }
+        /* pass l = 2 straight from the sample positions into S */
+        for (int32_t i = 1; i <= last0; i += 3) {
+            int32_t c = LD(T, i + 2), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(S, p, i);
+        }
+        for (int32_t i = 2; i <= last1; i += 3) {
+            int32_t c = LD(T, i + 2), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(S, p, i);
+        }
+        for (int32_t q = 0; q < nR; q++) {             /* l = 1: S -> tmp */
+            int32_t i = LD(S, q);
+            int32_t c = K1 + LD(T, i + 1), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(tmp, p, i);
+        }
+        for (int32_t q = 0; q < nR; q++) {             /* l = 0: tmp -> S */
+            int32_t i = LD(tmp, q);
+            int32_t c = 2 * K1 + LD(T, i), p = LD(cnt, c);
+            ST(cnt, c, p + 1); ST(S, p, i);
+        }
+        sa_free(cnt);
+        return;
+    }
+    if (v == 3) {
+        /* DC3 with P <= 2 passes (pass 0 takes T[i+2] if P == 2, the whole tuple if P == 1;
+         * pass 1 the pair T[i..i+2)). Both histograms come from one sliding-window sweep
+         * over the text, which loads each character once instead of once per tuple. */
+        int32_t last0 = LD(dc->last, 0), last1 = LD(dc->last, 1);
+        int32_t imax = last0 > last1 ? last0 : last1;
+        int32_t B0 = P == 1 ? B : K1;
+        int32_t tot = P == 1 ? B : K1 + B;
+        int32_t *cnt = sa_alloc(tot, sizeof(int32_t));
+        for (int32_t c = 0; c < tot; c++) ST(cnt, c, 0);
+        {
+            int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+            for (int32_t i = 1; i <= imax; i++) {
+                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                rho++; if (rho == 3) rho = 0;
+                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
+                if (P == 1) {
+                    int32_t x = (c0 * K1 + c1) * K1 + c2;
+                    ST(cnt, x, LD(cnt, x) + 1);
+                } else {
+                    ST(cnt, c2, LD(cnt, c2) + 1);
+                    int32_t x = K1 + c0 * K1 + c1;
+                    ST(cnt, x, LD(cnt, x) + 1);
+                }
+            }
+        }
+        {
+            int32_t sum = 0;
+            for (int32_t c = 0; c < B0; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+            sum = 0;
+            for (int32_t c = B0; c < tot; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        }
+        if (P == 1) {
+            int32_t c0 = 0, c1 = LD(T, 1), c2 = LD(T, 2), rho = 0;
+            for (int32_t i = 1; i <= imax; i++) {
+                c0 = c1; c1 = c2; c2 = LD(T, i + 2);
+                rho++; if (rho == 3) rho = 0;
+                if (rho == 0 || (rho == 1 ? i > last0 : i > last1)) continue;
+                int32_t x = (c0 * K1 + c1) * K1 + c2;
+                int32_t p = LD(cnt, x);
+                ST(cnt, x, p + 1); ST(S, p, i);
+            }
+        } else {
+            for (int32_t i = 1; i <= last0; i += 3) {
+                int32_t c = LD(T, i + 2), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(tmp, p, i);
+            }
+            for (int32_t i = 2; i <= last1; i += 3) {
+                int32_t c = LD(T, i + 2), p = LD(cnt, c);
+                ST(cnt, c, p + 1); ST(tmp, p, i);
+            }
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t i = LD(tmp, q);
+                int32_t x = K1 + LD(T, i) * K1 + LD(T, i + 1);
+                int32_t p = LD(cnt, x);
+                ST(cnt, x, p + 1); ST(S, p, i);
+            }
+        }
+        sa_free(cnt);
+        return;
+    }
+    int32_t *cnt = sa_alloc(B, sizeof(int32_t));
+    int32_t *src = S, *dst = (P & 1) ? S : tmp;        /* parity: the last pass lands in S */
+    int32_t hi = v;                                     /* group covers characters [lo, hi) */
+    for (int32_t p = 0; p < P; p++) {
+        int32_t g = (p == 0) ? v - (P - 1) * w : w;
+        int32_t lo = hi - g;
+        int32_t Bg = 1;
+        for (int32_t t = 0; t < g; t++) Bg *= K1;
+        for (int32_t c = 0; c < Bg; c++) ST(cnt, c, 0);
+        /* histogram straight from the sample positions (order does not matter) */
+        for (int b = 0; b < nd; b++) {
+            int32_t last = LD(dc->last, b);
+            for (int32_t i = LD(dc->D, b); i <= last; i += v) {
+                int32_t c = 0;
+                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                ST(cnt, c, LD(cnt, c) + 1);
+            }
+        }
+        int32_t sum = 0;
+        for (int32_t c = 0; c < Bg; c++) { int32_t t = LD(cnt, c); ST(cnt, c, sum); sum += t; }
+        if (p == 0) {
+            for (int b = 0; b < nd; b++) {
+                int32_t last = LD(dc->last, b);
+                for (int32_t i = LD(dc->D, b); i <= last; i += v) {
+                    int32_t c = 0;
+                    for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                    int32_t q = LD(cnt, c);
+                    ST(cnt, c, q + 1);
+                    ST(dst, q, i);
+                }
+            }
+        } else {
+            for (int32_t q = 0; q < nR; q++) {
+                int32_t i = LD(src, q);
+                int32_t c = 0;
+                for (int32_t l = lo; l < hi; l++) c = c * K1 + LD(T, i + l);
+                int32_t x = LD(cnt, c);
+                ST(cnt, c, x + 1);
+                ST(dst, x, i);
+            }
+        }
+        src = dst; dst = (dst == S) ? tmp : S;
+        hi = lo;
+    }
+    sa_free(cnt);
+>>>>>>> BLOCK
+<<<<<<< BLOCK bound_sort_sample
+    double nR = dc->nR, K1 = dc->K + 1.0, v = dc->v, nd = dc->nd;
+    double w = 1, B = K1;
+    while (w < v && B * K1 <= nR) { B *= K1; w++; }
+    double P = 1;
+    while (P * w < v) P++;
+    if (dc->v == 3 && P == 3) {
+        /* 2 last loads + 3K1 init + 3 per text position in [1, n) + 1 (T[1])
+         * + 6 per bucket 1..K + per sample 4 (pass l = 2) and 5 + 5 (later passes) */
+        double n = dc->n, K = dc->K;
+        double lsd = 3.0 + 3.0 * K1 + 3.0 * (n - 1.0) + 6.0 * K + 14.0 * nR;
+        if (2.0 * K1 >= nR) {
+            /* MSD attempt: K1 zero + 3 per sample histogram + 2 per bucket prefix sums.
+             * Success: + 4 per sample distribution + K1 bucket scan + insertion sorts:
+             * per inserted element <= 4 (S, T[x+1], T[x+2], final store) + 3 (the comparison
+             * that stops), per shift 4 (S, T[y+1], T[y+2], store), shifts <= 2 nR.
+             * Failure: the LSD passes (same as lsd, last loads not repeated). */
+            double msd = 2.0 + 4.0 * K1 + 7.0 * nR + 15.0 * nR;
+            /* hybrid: + per gathered element 2 (gather) + 7 (histograms) + 5 + 5 (passes)
+             * + 5 (back into buckets) + <= 1 (bucket start reset); 2 K1 zero + 4 K1 sums */
+            double hyb = msd + 25.0 * nR + 6.0 * K1;
+            double fb = 3.0 * K1 + 3.0 * nR + lsd;
+            if (hyb > msd) msd = hyb;
+            return msd > fb ? msd : fb;
+        }
+        return lsd;
+    }
+    if (dc->v == 3) {
+        /* P <= 2: 2 last loads; init, then 2 per bucket for prefix sums (tot buckets);
+         * sweep <= n + 3 text loads (sample positions are <= n + 1) and 2 per histogram per
+         * sample. P == 1: a second sweep, 3 per sample. P == 2: 4 per sample (pass 0) and
+         * 6 per sample (pass 1). */
+        double n = dc->n;
+        if (P == 1) return 2.0 + 3.0 * B + 2.0 * (n + 3.0) + 5.0 * nR;
+        return 2.0 + 3.0 * (K1 + B) + (n + 3.0) + 14.0 * nR;
+    }
+    double g0 = v - (P - 1) * w, B0 = 1;
+    for (double t = 0; t < g0; t++) B0 *= K1;
+    /* per element: count (w+2) and distribute (w+3, +1 for loading src after pass 1) per pass */
+    return nR * (2.0 * v + 5.0 * P + (P - 1.0)) + 3.0 * (B0 + (P - 1.0) * B) + 2.0 * nd * (P + 1.0);
+>>>>>>> BLOCK

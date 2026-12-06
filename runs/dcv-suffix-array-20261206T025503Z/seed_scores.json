@@ -1,0 +1,32 @@
+{
+ "fitness_cost": {
+  "value": 166.01430068259344
+ },
+ "cost_per_char": {
+  "value": 166.01430068259344
+ },
+ "misses_per_char": {
+  "value": 15.434036359785337
+ },
+ "fitness_ops": {
+  "value": 73.41008252388141
+ },
+ "ops_per_char": {
+  "value": 73.41008252388141
+ },
+ "unclaimed": {
+  "value": 0.0
+ },
+ "loose": {
+  "value": 0.0
+ },
+ "peak_bytes_per_char": {
+  "value": 22.502613067626953
+ },
+ "top_v": {
+  "value": 3.0
+ },
+ "ir_per_char": {
+  "value": 430.82205887095284
+ }
+}
